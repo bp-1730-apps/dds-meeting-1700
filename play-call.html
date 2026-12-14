@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="novus-styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="supabase-config.js"></script>
   <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
   <script>
     // ── Multi-plant config ──────────────────────────────────────────────
     // Play Call is scoped per plant (see plant_scoped_boards.sql) -- this
@@ -20,7 +21,7 @@
       .then(r => r.json())
       .catch(err => {
         console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
-        return { plants: [{ id: '1700', name: 'Novus Foods Plant 1700', shortLabel: 'Plant 1700' }] };
+        return { plants: [{ id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730' }] };
       });
 
     async function resolveActivePlant(){
@@ -37,31 +38,13 @@
       return plant;
     }
 
-
-    function buildPlantSwitch(plant){
-      const el=document.getElementById('plant-switch');if(!el)return;
-      const all=(window.PLANTS_CONFIG&&PLANTS_CONFIG.plants)||[];
-      const grp=plant.tabGroup?all.filter(p=>p.tabGroup===plant.tabGroup):[];
-      if(grp.length<2){el.hidden=true;el.innerHTML='';return;}
-      el.hidden=false;
-      const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      el.innerHTML=grp.map(p=>'<a href="?plant='+encodeURIComponent(p.id)+'" class="'+(p.id===plant.id?'active':'')+'" onclick="try{localStorage.setItem(\'novus_active_plant\','+JSON.stringify(p.id).replace(/"/g,'&quot;')+')}catch(_){}">'+esc(p.shortLabel||p.tabLabel||p.name)+'</a>').join('');
-    }
-
     function applyPlantBranding(plant){
       document.title = 'Play Call – ' + plant.name;
       const tag = document.getElementById('plant-tag');
       if(tag) tag.textContent = plant.shortLabel || plant.name;
-      buildPlantSwitch(plant);
     }
   </script>
   <style>
-    .plant-switch{display:flex;gap:6px;margin:0 0 18px;flex-wrap:wrap}
-    .plant-switch[hidden]{display:none}
-    .plant-switch a{padding:7px 16px;border:1px solid var(--border,#d9dee5);border-radius:999px;font-size:.8rem;font-weight:700;color:var(--ink3,#566);background:var(--surface,#fff);text-decoration:none}
-    .plant-switch a:hover{background:rgba(0,0,0,.05)}
-    .plant-switch a.active{background:var(--green-xll,#e8f5ec);border-color:var(--green-ll,#9ad3ab);color:var(--green-d,#14532d)}
-
     .page { padding-top:24px; }
     .page-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:28px; }
     .page-title { font-size:2rem; font-weight:800; color:var(--ink); letter-spacing:-.04em; }
@@ -137,6 +120,7 @@
         <nav class="cmd-nav">
       <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
       <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
       <a class="cmd-tab active" href="play-call.html">Play Call</a>
     </nav>
   </div>
@@ -181,7 +165,6 @@
 
 
 <div class="page">
-  <div class="plant-switch" id="plant-switch" hidden></div>
   <div class="page-top">
     <h1 class="page-title">Daily Play Call<span class="plant-tag" id="plant-tag"></span></h1>
     <div class="sync-meta">
@@ -219,11 +202,11 @@
       const mgrTasks=taskData.filter(t=>t.owner===mgr.name);
       if(!mgrTasks.length){container.innerHTML='<div class="empty-state">No active plays.</div>';return;}
       container.innerHTML=mgrTasks.map(task=>`
-        <div class="task-item" id="task-${task.id}">
-          <button class="checkbox-btn" onclick="completeTask('${task.id}',this)" title="Mark complete">
+        <div class="task-item" id="task-${safeId(task.id)}">
+          <button class="checkbox-btn" onclick="completeTask('${safeId(task.id)}',this)" title="Mark complete">
             <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
           </button>
-          <div class="task-text">${task.text}</div>
+          <div class="task-text">${esc(task.text)}</div>
         </div>`).join('');
     });
   }
@@ -235,9 +218,7 @@
   async function fetchData(){
     const status=document.getElementById('sync-status');status.textContent='Syncing…';
     const{data,error}=await NovusDB.playCall.getAll(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.id);
-    if(error){status.textContent='Error';status.title=String((error&&error.message)||error);console.error(error);
-      document.querySelectorAll('.task-list').forEach(l=>{l.innerHTML='<div class="empty-state" style="color:#8a1f1f">Could not load plays: '+String((error&&error.message)||error).replace(/</g,'&lt;')+'<br><small>Usually means the Supabase play_call table / plant_id column is missing, or supabase-config.js has the wrong URL or key. Run sql/01_full_schema.sql in that Supabase project.</small></div>';});
-      return;}
+    if(error){status.textContent='Error';console.error(error);return;}
     taskData=data||[];
     try{localStorage.setItem(playCallCacheKey(),JSON.stringify(taskData));}catch(_){}
     render();

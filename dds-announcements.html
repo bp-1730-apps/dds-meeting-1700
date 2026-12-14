@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="novus-styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="supabase-config.js"></script>
   <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
   <script>
     // ── Multi-plant config ──────────────────────────────────────────────
     // Announcements are scoped per plant (see plant_scoped_boards.sql) --
@@ -20,7 +21,7 @@
       .then(r => r.json())
       .catch(err => {
         console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
-        return { plants: [{ id: '1700', name: 'Novus Foods Plant 1700', shortLabel: 'Plant 1700' }] };
+        return { plants: [{ id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730' }] };
       });
 
     async function resolveActivePlant(){
@@ -37,31 +38,13 @@
       return plant;
     }
 
-
-    function buildPlantSwitch(plant){
-      const el=document.getElementById('plant-switch');if(!el)return;
-      const all=(window.PLANTS_CONFIG&&PLANTS_CONFIG.plants)||[];
-      const grp=plant.tabGroup?all.filter(p=>p.tabGroup===plant.tabGroup):[];
-      if(grp.length<2){el.hidden=true;el.innerHTML='';return;}
-      el.hidden=false;
-      const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      el.innerHTML=grp.map(p=>'<a href="?plant='+encodeURIComponent(p.id)+'" class="'+(p.id===plant.id?'active':'')+'" onclick="try{localStorage.setItem(\'novus_active_plant\','+JSON.stringify(p.id).replace(/"/g,'&quot;')+')}catch(_){}">'+esc(p.shortLabel||p.tabLabel||p.name)+'</a>').join('');
-    }
-
     function applyPlantBranding(plant){
       document.title = 'DDS Announcements – ' + plant.name;
       const tag = document.getElementById('plant-tag');
       if(tag) tag.textContent = plant.shortLabel || plant.name;
-      buildPlantSwitch(plant);
     }
   </script>
   <style>
-    .plant-switch{display:flex;gap:6px;margin:0 0 18px;flex-wrap:wrap}
-    .plant-switch[hidden]{display:none}
-    .plant-switch a{padding:7px 16px;border:1px solid var(--border,#d9dee5);border-radius:999px;font-size:.8rem;font-weight:700;color:var(--ink3,#566);background:var(--surface,#fff);text-decoration:none}
-    .plant-switch a:hover{background:rgba(0,0,0,.05)}
-    .plant-switch a.active{background:var(--green-xll,#e8f5ec);border-color:var(--green-ll,#9ad3ab);color:var(--green-d,#14532d)}
-
     .page { padding-top:28px; }
     .header-flex { display:flex; justify-content:space-between; align-items:center; margin-bottom:36px; }
     .page-title  { font-size:2rem; font-weight:800; color:var(--ink); letter-spacing:-.03em; }
@@ -141,6 +124,7 @@
         <nav class="cmd-nav">
       <a class="cmd-tab active" href="dds-announcements.html">Announcements</a>
       <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
       <a class="cmd-tab" href="play-call.html">Play Call</a>
     </nav>
   </div>
@@ -185,7 +169,6 @@
 
 
 <div class="page">
-  <div class="plant-switch" id="plant-switch" hidden></div>
   <div class="header-flex">
     <div style="display:flex;align-items:center;">
       <h2 class="page-title">DDS Announcements</h2>
@@ -236,33 +219,30 @@
 
   async function loadData(){
     const{data,error}=await NovusDB.announcements.getAll(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.id);
-    if(error){console.error(error);
-      const b=document.getElementById('board');
-      if(b)b.innerHTML='<div style="padding:20px;border:1px solid #f0b4b4;background:#fff5f5;border-radius:10px;color:#8a1f1f;font-size:.9rem;line-height:1.5"><b>Could not load announcements.</b><br>'+String((error&&error.message)||error).replace(/</g,'&lt;')+'<br><span style="opacity:.8">Usually means the Supabase tables / plant_id column are missing, or supabase-config.js has the wrong URL or key. Run sql/01_full_schema.sql in that Supabase project.</span></div>';
-      return;}
+    if(error){console.error(error);return;}
     const container=document.getElementById('board');
     if(!data.length){container.innerHTML='<p style="color:var(--ink4);padding:20px;">No announcements yet.</p>';return;}
     container.innerHTML=data.map(item=>{
       const style=parseStyle(item.color);
-      return`<div class="pretty-card theme-${style.theme}" id="card-${item.id}" style="background-color:${style.bg}" data-raw-style="${item.color}">
+      return`<div class="pretty-card theme-${esc(style.theme)}" id="card-${safeId(item.id)}" style="background-color:${esc(style.bg)}" data-raw-style="${esc(item.color)}">
         <div class="admin-toolbar admin-only">
-          <button class="tool-btn" onclick="openGallery('${item.id}')">🖼️ Image</button>
-          <button class="tool-btn" onclick="updateStyle('${item.id}','align','left')">Left</button>
-          <button class="tool-btn" onclick="updateStyle('${item.id}','align','center')">Center</button>
-          <button class="tool-btn" onclick="updateStyle('${item.id}','theme','${style.theme==='light'?'dark':'light'}')">🌓 Mode</button>
+          <button class="tool-btn" onclick="openGallery('${safeId(item.id)}')">🖼️ Image</button>
+          <button class="tool-btn" onclick="updateStyle('${safeId(item.id)}','align','left')">Left</button>
+          <button class="tool-btn" onclick="updateStyle('${safeId(item.id)}','align','center')">Center</button>
+          <button class="tool-btn" onclick="updateStyle('${safeId(item.id)}','theme','${style.theme==='light'?'dark':'light'}')">🌓 Mode</button>
         </div>
-        <div class="card-image-wrap"><img src="${item.image||PROF_PRESETS[0]}" id="img-${item.id}" alt="cover"></div>
+        <div class="card-image-wrap"><img src="${esc(safeUrl(item.image)||PROF_PRESETS[0])}" id="img-${safeId(item.id)}" alt="cover"></div>
         <div class="card-content">
-          <span class="badge">Announcement ${item.number}</span>
-          <div class="card-body" id="body-${item.id}" style="text-align:${style.align}" contenteditable="${isAdmin}" onblur="updateField('${item.id}','text',this.innerText.trim())">${item.text}</div>
+          <span class="badge">Announcement ${esc(item.number)}</span>
+          <div class="card-body" id="body-${safeId(item.id)}" style="text-align:${esc(style.align)}" contenteditable="${isAdmin}" onblur="updateField('${safeId(item.id)}','text',this.innerText.trim())">${esc(item.text)}</div>
           <div class="card-controls">
             <div class="color-dots admin-only">
-              ${THEME_COLORS.map(c=>`<div class="dot${style.bg.toLowerCase()===c.toLowerCase()?' active':''}" style="background:${c}" data-color="${c}" onclick="updateStyle('${item.id}','bg','${c}')"></div>`).join('')}
+              ${THEME_COLORS.map(c=>`<div class="dot${style.bg.toLowerCase()===c.toLowerCase()?' active':''}" style="background:${c}" data-color="${c}" onclick="updateStyle('${safeId(item.id)}','bg','${c}')"></div>`).join('')}
             </div>
-            ${isAdmin?`<span class="delete-btn" onclick="deleteItem('${item.id}')">🗑️</span>`:''}
+            ${isAdmin?`<span class="delete-btn" onclick="deleteItem('${safeId(item.id)}')">🗑️</span>`:''}
           </div>
         </div>
-        <div class="card-footer">${item.date}</div>
+        <div class="card-footer">${esc(item.date)}</div>
       </div>`;
     }).join('');
   }

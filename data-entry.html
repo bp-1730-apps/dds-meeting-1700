@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Data Entry – Novus Foods Ops Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="novus-styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script src="supabase-config.js"></script>
+  <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
+  <script>
+    // ── Multi-plant config ──────────────────────────────────────────────
+    // Resolves which plant is active the same way dds-dashboard.html and
+    // hub.html do: URL ?plant=, then the last plant chosen in this
+    // browser, then plants.json's first entry. No "default plant" concept.
+    window.PLANTS_CONFIG_PROMISE = fetch('plants.json?v=' + Date.now(), { cache: 'no-cache' })
+      .then(r => r.json())
+      .catch(err => {
+        console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
+        return { plants: [{ id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730' }] };
+      });
+
+    async function resolveActivePlant(){
+      const config = await window.PLANTS_CONFIG_PROMISE;
+      const plants = config.plants || [];
+      const urlId = new URLSearchParams(location.search).get('plant');
+      let storedId = null;
+      try { storedId = localStorage.getItem('novus_active_plant'); } catch(_) {}
+      const wantId = urlId || storedId;
+      const plant = plants.find(p => p.id === wantId) || plants[0];
+      window.PLANTS_CONFIG = config;
+      window.ACTIVE_PLANT = plant;
+      try { localStorage.setItem('novus_active_plant', plant.id); } catch(_) {}
+      return plant;
+    }
+
+    function applyPlantBranding(plant){
+      document.title = 'Data Entry – ' + plant.name;
+      const tag = document.getElementById('plant-tag');
+      if(tag) tag.textContent = plant.shortLabel || plant.name;
+    }
+  </script>
+    <style>
+    [hidden] { display: none !important; }
+    .de-page { max-width: 1180px; margin: 0 auto; padding: 22px 22px 60px; }
+    .de-title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .de-title-row h1 { font-size: 1.6rem; font-weight: 800; color: var(--text-1); letter-spacing: -.04em; display: flex; align-items: center; margin: 0; }
+    .plant-tag { font-size: .72rem; font-weight: 700; color: var(--green-d); background: var(--green-xll); border: 1px solid var(--green-ll); padding: 3px 10px; border-radius: 20px; margin-left: 12px; letter-spacing: 0; }
+    .de-sub { font-size: .85rem; color: var(--text-3); margin: 6px 0 16px; max-width: 620px; }
+    .de-date { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .de-date label { font-size: .8rem; font-weight: 700; color: var(--text-3); }
+    .de-date input { width: auto; font: inherit; font-size: .95rem; font-weight: 700; color: var(--text-1); background: var(--surface); border: 1px solid var(--border-2); border-radius: 9px; padding: 8px 10px; min-height: 44px; }
+    .de-btn { min-height: 44px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text-1);
+      font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; width: auto; }
+    .de-btn:disabled { opacity: .5; cursor: default; }
+    .de-btn-primary { background: var(--green); border-color: var(--green); color: #fff; min-width: 140px; }
+    .de-readonly { background: var(--amber-ll); color: #78350f; padding: 10px 14px; border-radius: 10px; font-size: .85rem; font-weight: 600; }
+    .de-depts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .de-dept { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left;
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--ns-radius, 12px); padding: 12px 14px; cursor: pointer; font: inherit; width: auto; }
+    .de-dept-icon { grid-row: 1 / 3; font-size: 1.4rem; }
+    .de-dept-name { font-weight: 800; font-size: .92rem; color: var(--text-1); }
+    .de-dept-state { font-size: .75rem; font-weight: 700; color: var(--text-4); }
+    .de-dept.done .de-dept-state { color: #15803d; }
+    .de-dept.partial .de-dept-state { color: #b45309; }
+    .de-dept.active { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-glow); }
+    .de-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--ns-radius, 12px); padding: 18px 20px; margin-bottom: 16px; }
+    .de-form-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .de-form-head h2, .de-h3 { font-size: 1.1rem; font-weight: 800; color: var(--text-1); margin: 0; }
+    .de-h3 { font-size: 1rem; margin-bottom: 8px; }
+    .de-parts { display: flex; gap: 6px; flex-wrap: wrap; }
+    .de-part { min-height: 40px; min-width: 56px; padding: 0 12px; border-radius: 20px; border: 1.5px solid var(--border-2); background: var(--surface-2);
+      font: inherit; font-size: .85rem; font-weight: 800; color: var(--text-2); cursor: pointer; width: auto; }
+    .de-part.done { border-color: #86efac; background: #f0fdf4; color: #15803d; }
+    .de-part.done::after { content: ' ✓'; }
+    .de-part.active { border-color: var(--green); background: var(--green); color: #fff; }
+    .de-meta { font-size: .8rem; color: var(--text-3); margin: 8px 0 14px; }
+    .de-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px 18px; }
+    .de-field.wide { grid-column: 1 / -1; }
+    .de-field label { display: block; font-size: .85rem; font-weight: 700; color: var(--text-1); margin-bottom: 5px; }
+    .de-field label small { display: block; font-weight: 500; font-size: .74rem; color: var(--text-3); }
+    .de-input { display: flex; align-items: center; gap: 8px; }
+    .de-input input, .de-input select, .de-input textarea { flex: 1; width: 100%; font: inherit; font-size: 1.05rem; font-weight: 600; color: var(--text-1);
+      background: var(--surface-2); border: 1.5px solid var(--border-2); border-radius: 9px; padding: 9px 11px; min-height: 46px; }
+    .de-input textarea { font-size: .95rem; font-weight: 500; resize: vertical; }
+    .de-input input:focus, .de-input select:focus, .de-input textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-glow); }
+    .de-input .bad { border-color: var(--red); background: var(--red-ll); }
+    .de-unit { font-size: .8rem; font-weight: 700; color: var(--text-3); min-width: 28px; }
+    .de-auto { flex: 1; font-size: 1.05rem; font-weight: 800; color: var(--text-1); padding: 11px; border-radius: 9px; background: var(--surface-3); border: 1.5px dashed var(--border-2); min-height: 46px; box-sizing: border-box; }
+    .de-hint { font-size: .74rem; color: var(--text-4); margin-top: 4px; min-height: 1em; }
+    .de-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); flex-wrap: wrap;
+      position: sticky; bottom: 0; background: var(--surface); padding-bottom: 4px; }
+    .de-error { color: var(--red); font-size: .82rem; font-weight: 600; margin-right: auto; }
+    .de-history { list-style: none; margin: 0; padding: 0; }
+    .de-history li { padding: 9px 0; border-top: 1px solid var(--border); font-size: .84rem; }
+    .de-h-top { font-size: .75rem; color: var(--text-3); font-weight: 700; }
+    .de-h-body { color: var(--text-1); margin-top: 2px; }
+    .de-muted { color: var(--text-3); }
+    @media (max-width: 900px) { .de-depts { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) {
+      .de-page { padding: 14px 12px 40px; }
+      .de-depts { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .de-dept { padding: 10px; }
+      .de-fields { grid-template-columns: 1fr; }
+      .de-card { padding: 14px; }
+      .de-btn-primary { flex: 1; }
+      .de-date { width: 100%; }
+      .de-date label { display: none; }
+      .de-date input { flex: 1 1 100%; }
+      .de-date .de-btn { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+<!-- ══ COMMAND CENTER HEADER ══════════════════════════════════════════════ -->
+<header class="cmd-header">
+  <div class="cmd-left">
+    <a href="hub.html" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--text-3);font-size:.8rem;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);transition:background .1s,color .1s;" onmouseenter="this.style.background='var(--surface-3)';this.style.color='var(--text-1)'" onmouseleave="this.style.background='var(--surface)';this.style.color='var(--text-3)'">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+    Hub
+    </a>
+    <a href="dds-announcements.html">
+      <img src="novus-logo.png" alt="Novus Foods" class="cmd-logo">
+    </a>
+    <div class="cmd-divider"></div>
+        <nav class="cmd-nav">
+      <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
+      <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
+      <a class="cmd-tab" href="play-call.html">Play Call</a>
+    </nav>
+  </div>
+  <div class="cmd-right">
+    <!-- ··· More menu -->
+    <div class="cmd-more-wrap" id="more-wrap">
+      <button class="btn-cmd-icon" id="btn-more" onclick="toggleMore(event)" title="More options">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+      </button>
+      <div class="more-dropdown hidden" id="more-dropdown">
+        <div class="sd-group-label">Quick Access</div>
+        <button class="sd-item" onclick="NovusCore.showNeedsAction();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Needs Action
+        </button>
+        <button class="sd-item" onclick="NovusCore.showRules();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Rules of Engagement
+        </button>
+        <button class="sd-item" onclick="NovusCore.showCoreValues();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Core Values
+        </button>
+        <button class="sd-item" onclick="NovusCore.showHelp();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Help & FAQ
+        </button>
+        <button class="sd-item" onclick="NovusCore.showMaintenance();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          Maintenance
+        </button>
+        <div class="sd-divider"></div>
+        <div class="sd-group-label">Session</div>
+        <button class="sd-item sd-item-danger" onclick="NovusCore.logout()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="de-page">
+  <div class="de-title-row">
+    <div>
+      <h1>Data Entry <span class="plant-tag" id="plant-tag"></span></h1>
+      <p class="de-sub">Enter each department's numbers here. They show on the DDS Dashboard as soon as you save, and every change is logged.</p>
+    </div>
+    <div class="de-date">
+      <label for="de-date">Date</label>
+      <input type="date" id="de-date">
+      <button type="button" class="de-btn" onclick="shiftDate(-1)">Yesterday</button>
+      <button type="button" class="de-btn" onclick="setDate(todayStr())">Today</button>
+    </div>
+  </div>
+
+  <p class="de-readonly" id="de-readonly" hidden>Your account is view-only, so you can see the numbers but not change them.</p>
+
+  <!-- One button per department, showing what's been entered for the date -->
+  <div class="de-depts" id="de-depts"></div>
+
+  <section class="de-card" id="de-form-card">
+    <div class="de-form-head">
+      <h2 id="de-form-title"></h2>
+      <div class="de-parts" id="de-parts"></div>
+    </div>
+    <p class="de-meta" id="de-meta"></p>
+    <form id="de-form" onsubmit="save(event)" novalidate>
+      <div class="de-fields" id="de-fields"></div>
+      <div class="de-actions">
+        <span class="de-error" id="de-error"></span>
+        <button type="button" class="de-btn" id="de-clear" onclick="clearForm()">Clear form</button>
+        <button type="submit" class="de-btn de-btn-primary" id="de-save">Save</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="de-card">
+    <h2 class="de-h3">Recent changes — <span id="de-hist-dept"></span></h2>
+    <ul class="de-history" id="de-history"><li class="de-muted">Loading…</li></ul>
+  </section>
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// FIELDS PER DEPARTMENT
+// `key` must match the Excel column name exactly (the dashboard reads it).
+// type: int (whole number) · num (decimal) · money ($) · pct (typed as %,
+//       saved as a fraction like the workbook: 97.5 → 0.975) · yn (Yes/No) ·
+//       text · auto (worked out from other fields, not typed)
+// Code Red / Code Yellow, OEE and Downtime are not here: they come from L2L.
+// ═══════════════════════════════════════════════════════════════════════════
+const NEAR_MISS = [
+  { key: 'Near Miss Open',   type: 'int', min: 0 },
+  { key: 'Near Miss Closed', type: 'int', min: 0 },
+];
+const OT_KEYS = ['OT - QA', 'OT - Production', ' OT - Finance', 'OT - Warehouse', 'OT - HR | Training', 'OT - SAP', 'OT - Maintenance'];
+const SITES = ['Buena Park', 'Cerritos'];
+
+const DEPTS = [
+  { sheet: 'HR | Training', title: 'HR & Training', icon: '👥', fields: [
+    { key: 'Days Without Incident',    type: 'int', min: 0 },
+    { key: 'Near Miss Reports',        type: 'int', min: 0 },
+    { key: 'Safety Audits',            type: 'int', min: 0 },
+    { key: 'Trainings Complete',       type: 'int', min: 0 },
+    { key: 'Number of Meal Penalties', type: 'int', min: 0 },
+    { key: 'Head Count - Direct',      type: 'int', min: 0, unit: 'people' },
+    { key: 'Head Count - Indirect',    type: 'int', min: 0, unit: 'people' },
+  ]},
+  { sheet: 'QA', title: 'Quality & Sanitation', icon: '✅', fields: [
+    { key: 'Holds',                type: 'int', min: 0 },
+    { key: 'Holds/COA',            type: 'int', min: 0 },
+    { key: 'Number of Complaints', type: 'int', min: 0 },
+    { key: 'CPM',                  type: 'num', min: 0, help: 'Complaints per million' },
+    { key: 'PEM %',                type: 'pct', min: 0, max: 100 },
+    { key: 'Pre-Op',               type: 'pct', min: 0, max: 100, help: 'Pre-op pass rate' },
+    { key: 'MSS',                  type: 'pct', min: 0, max: 100, help: 'Master sanitation schedule completion' },
+    ...NEAR_MISS,
+    { key: 'Notes', type: 'text' },
+  ]},
+  { sheet: 'Production', title: 'Production', icon: '⚙️', partLabel: 'Line', parts: 'lines', fields: [
+    { key: 'Expected Pounds', type: 'int', min: 0, unit: 'lb' },
+    { key: 'Actual Pounds',   type: 'int', min: 0, unit: 'lb' },
+    { key: 'Attainment',      type: 'auto', show: 'pct', help: 'Actual ÷ Expected pounds',
+      calc: v => v['Expected Pounds'] > 0 && v['Actual Pounds'] != null ? v['Actual Pounds'] / v['Expected Pounds'] : null },
+    { key: 'Yield',           type: 'pct', min: 0, max: 100 },
+    { key: 'Start Up',        type: 'yn', help: 'Started up on time?' },
+    { key: 'CIL',             type: 'yn', help: 'Clean-inspect-lubricate done?' },
+    { key: 'Mechanical Downtime Drivers', type: 'text' },
+    { key: 'Material Downtime Drivers',   type: 'text' },
+    ...NEAR_MISS,
+  ]},
+  { sheet: 'Finance', title: 'Costs', icon: '💰', fields: [
+    { key: '$/Pound - Direct',       type: 'money', min: 0, unit: '$/lb' },
+    { key: '$/Pound - Indirect',     type: 'money', min: 0, unit: '$/lb' },
+    { key: 'Conversion Cost',        type: 'money', min: 0, unit: '$/lb' },
+    { key: 'Target Conversion Cost', type: 'money', min: 0, unit: '$/lb' },
+    { key: 'Pounds/hour - Direct',   type: 'num', min: 0, unit: 'lb/h' },
+    { key: 'Pounds/hour - Indirect', type: 'num', min: 0, unit: 'lb/h' },
+    { key: 'Pounds Produced',        type: 'int', min: 0, unit: 'lb' },
+    { key: 'Target Pounds',          type: 'int', min: 0, unit: 'lb' },
+    ...OT_KEYS.map(k => ({ key: k, label: k.trim(), type: 'num', min: 0, help: 'Same unit as the workbook' })),
+    { key: 'Total Overtime', type: 'auto', show: 'num', help: 'Sum of the OT fields above',
+      calc: v => { const xs = OT_KEYS.map(k => v[k]).filter(x => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; } },
+    { key: 'Disposal Quantity', type: 'num', min: 0 },
+    { key: 'Disposal Cost',     type: 'money', min: 0, unit: '$' },
+    ...NEAR_MISS,
+  ]},
+  { sheet: 'SAP', title: 'SAP', icon: '📊', fields: [
+    { key: 'COGI',                type: 'int', min: 0 },
+    { key: 'Variances',           type: 'money', unit: '$', help: 'Can be negative' },
+    { key: 'Open Process Orders', type: 'int', min: 0 },
+    { key: 'TECO',                type: 'int', min: 0 },
+    { key: 'Receiving Tasks',     type: 'int', min: 0 },
+    { key: 'Outbound Tasks',      type: 'int', min: 0 },
+    { key: 'Warehouse Tasks',     type: 'int', min: 0 },
+    ...NEAR_MISS,
+    { key: 'Notes', type: 'text' },
+  ]},
+  { sheet: 'Warehouse', title: 'Warehouse', icon: '🏭', partLabel: 'Site', parts: SITES, partColumn: 'City', fields: [
+    { key: 'Number of cases scheduled to ship', label: 'Cases scheduled to ship', type: 'int', min: 0 },
+    { key: 'Number of cases shipped',           label: 'Cases shipped',           type: 'int', min: 0 },
+    { key: 'Fill Rate %', type: 'auto', show: 'pct', help: 'Shipped ÷ scheduled',
+      calc: v => v['Number of cases scheduled to ship'] > 0 && v['Number of cases shipped'] != null ? v['Number of cases shipped'] / v['Number of cases scheduled to ship'] : null },
+    { key: 'Number of loads',       label: 'Loads', type: 'int', min: 0 },
+    { key: 'CPMH',                  type: 'num', min: 0, help: 'Cases per man-hour' },
+    { key: 'Inbound Expected',      type: 'int', min: 0 },
+    { key: 'Inbound Received',      type: 'int', min: 0 },
+    { key: 'Inbound Expected STOs', type: 'int', min: 0 },
+    { key: 'Inbound Received STOs', type: 'int', min: 0 },
+    ...NEAR_MISS,
+  ]},
+  { sheet: 'Inventory Control', title: 'Inventory Control', icon: '📦', partLabel: 'Site', parts: SITES, partColumn: 'City', fields: [
+    { key: 'Planned Cycle Counts', type: 'int', min: 0 },
+    { key: 'Counts Completed',     type: 'int', min: 0 },
+    { key: 'Completion %', type: 'auto', show: 'pct', help: 'Completed ÷ planned counts',
+      calc: v => v['Planned Cycle Counts'] > 0 && v['Counts Completed'] != null ? v['Counts Completed'] / v['Planned Cycle Counts'] : null },
+    { key: 'Bin Accuracy',      type: 'pct', min: 0, max: 100 },
+    { key: 'Variants',          type: 'money', unit: '$', help: 'Adjustment value; can be negative' },
+    { key: 'Bins Counted',      type: 'int', min: 0 },
+    { key: 'Materials Counted', type: 'int', min: 0 },
+    { key: 'Critical Items',    type: 'int', min: 0 },
+    ...NEAR_MISS,
+    { key: 'Notes', type: 'text' },
+  ]},
+  { sheet: 'Maintenance', title: 'Maintenance', icon: '🔧', fields: [
+    { key: 'Work Orders Planned',         type: 'int', min: 0 },
+    { key: 'Work Orders Completed',       type: 'int', min: 0 },
+    { key: 'PM Completion',               type: 'int', min: 0, help: 'PMs completed' },
+    { key: 'PM Priority Line Completion', type: 'int', min: 0 },
+    { key: 'Special Projects',            type: 'int', min: 0 },
+    ...NEAR_MISS,
+  ]},
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+let dept = DEPTS[0];          // department shown
+let part = '';                // line or site shown ('' for single-form departments)
+let dayEntries = {};          // entries saved for the date, keyed 'Sheet|Part'
+let excelRows = null;         // dashboard-data.json, for "last value" hints
+let dirty = false;
+let canEdit = false;
+
+// ── Dates ─────────────────────────────────────────────────────────────────
+function pad(n) { return String(n).padStart(2, '0'); }
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function dateVal() { return document.getElementById('de-date').value; }
+function niceDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+function excelSerial(s) { const [y, m, d] = s.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000); }
+function shiftDate(days) {
+  const [y, m, d] = dateVal().split('-').map(Number);
+  const t = new Date(y, m - 1, d + days);
+  setDate(t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()));
+}
+function setDate(s) {
+  if (!confirmLeave()) { document.getElementById('de-date').value = document.getElementById('de-date').dataset.current; return; }
+  document.getElementById('de-date').value = s;
+  document.getElementById('de-date').dataset.current = s;
+  loadDay();
+}
+
+// ── Values ────────────────────────────────────────────────────────────────
+function partsOf(d) { return d.parts === 'lines' ? (window.ACTIVE_PLANT.lines || []) : (d.parts || ['']); }
+function entryKey(sheet, p) { return sheet + '|' + (p || ''); }
+
+// Stored value → what goes in the box
+function toBox(f, v) {
+  if (v == null || v === '') return '';
+  if (f.type === 'pct') { const n = Number(v); return isNaN(n) ? '' : +(n <= 2 ? n * 100 : n).toFixed(2); }
+  return v;
+}
+// Box → stored value (null = left blank)
+function fromBox(f, raw) {
+  const s = String(raw).trim();
+  if (s === '') return null;
+  if (f.type === 'text' || f.type === 'yn') return s;
+  const n = Number(s);
+  if (isNaN(n)) return NaN;
+  return f.type === 'pct' ? n / 100 : n;
+}
+function show(f, v) {
+  if (v == null || v === '' || (typeof v === 'number' && isNaN(v))) return '—';
+  const kind = f.show || f.type;
+  const n = Number(v);
+  if (kind === 'pct') return isNaN(n) ? String(v) : (n <= 2 ? n * 100 : n).toFixed(1) + '%';
+  if (kind === 'money') return isNaN(n) ? String(v) : '$' + n.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  if (kind === 'num' || kind === 'int') return isNaN(n) ? String(v) : n.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  return String(v);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════════════════════════════════════════
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function drawDepts() {
+  const box = document.getElementById('de-depts');
+  box.innerHTML = '';
+  DEPTS.forEach(d => {
+    const parts = partsOf(d);
+    const done = parts.filter(p => dayEntries[entryKey(d.sheet, p)]).length;
+    const b = el('button', 'de-dept' + (d === dept ? ' active' : '') + (done === parts.length ? ' done' : done ? ' partial' : ''));
+    b.type = 'button';
+    b.appendChild(el('span', 'de-dept-icon', d.icon));
+    b.appendChild(el('span', 'de-dept-name', d.title));
+    b.appendChild(el('span', 'de-dept-state', done === parts.length ? '✓ Entered' : parts.length > 1 ? done + ' of ' + parts.length + ' ' + d.partLabel.toLowerCase() + 's' : 'Not entered'));
+    b.onclick = () => { if (confirmLeave()) { dept = d; part = partsOf(d)[0]; drawAll(); loadHistory(); } };
+    box.appendChild(b);
+  });
+}
+
+function drawParts() {
+  const box = document.getElementById('de-parts');
+  box.innerHTML = '';
+  const parts = partsOf(dept);
+  if (parts.length < 2) return;
+  parts.forEach(p => {
+    const b = el('button', 'de-part' + (p === part ? ' active' : '') + (dayEntries[entryKey(dept.sheet, p)] ? ' done' : ''), p);
+    b.type = 'button';
+    b.onclick = () => { if (confirmLeave()) { part = p; drawAll(); } };
+    box.appendChild(b);
+  });
+}
+
+function drawForm() {
+  const saved = dayEntries[entryKey(dept.sheet, part)];
+  const data = saved ? saved.data : {};
+  document.getElementById('de-form-title').textContent = dept.icon + ' ' + dept.title + (part ? ' — ' + part : '') + ' · ' + niceDate(dateVal());
+  document.getElementById('de-meta').textContent = saved
+    ? 'Saved by ' + (saved.entered_by || 'unknown') + ', ' + new Date(saved.updated_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Blank boxes keep the Excel value, if there is one.'
+    : 'Nothing entered in the app for this day yet. Blank boxes keep the Excel value, if there is one.';
+
+  const box = document.getElementById('de-fields');
+  box.innerHTML = '';
+  dept.fields.forEach((f, i) => {
+    const row = el('div', 'de-field' + (f.type === 'text' ? ' wide' : ''));
+    const id = 'fld-' + i;
+    const label = el('label', null, f.label || f.key);
+    label.htmlFor = id;
+    if (f.help) label.appendChild(el('small', null, f.help));
+    row.appendChild(label);
+
+    const wrap = el('div', 'de-input');
+    let input;
+    if (f.type === 'auto') {
+      input = el('output', 'de-auto');
+    } else if (f.type === 'yn') {
+      input = el('select');
+      [['', '—'], ['YES', 'Yes'], ['NO', 'No']].forEach(([v, t]) => input.appendChild(new Option(t, v)));
+    } else if (f.type === 'text') {
+      input = el('textarea'); input.rows = 2; input.maxLength = 500;
+    } else {
+      input = el('input');
+      input.type = 'number';
+      input.inputMode = f.type === 'int' ? 'numeric' : 'decimal';
+      input.step = f.type === 'int' ? '1' : 'any';
+      if (f.min != null) input.min = f.min;
+      if (f.max != null) input.max = f.max;
+    }
+    input.id = id;
+    input.dataset.idx = i;
+    if (f.type !== 'auto') {
+      input.value = toBox(f, data[f.key]);
+      input.disabled = !canEdit;
+      input.addEventListener('input', () => { dirty = true; recalc(); input.classList.remove('bad'); });
+    }
+    wrap.appendChild(input);
+    const unit = f.type === 'pct' ? '%' : f.unit;
+    if (unit) wrap.appendChild(el('span', 'de-unit', unit));
+    row.appendChild(wrap);
+    row.appendChild(el('div', 'de-hint', ''));   // "Last: …" filled in by drawHints()
+    box.appendChild(row);
+  });
+  recalc();
+  drawHints();
+  document.getElementById('de-save').textContent = partsOf(dept).length > 1 ? 'Save ' + part : 'Save';
+  document.getElementById('de-save').disabled = !canEdit;
+  document.getElementById('de-clear').disabled = !canEdit;
+  document.getElementById('de-error').textContent = '';
+  dirty = false;
+}
+
+function drawAll() { drawDepts(); drawParts(); drawForm(); }
+
+// Values in the form right now, keyed by Excel column. NaN = not a number.
+function formValues() {
+  const v = {};
+  dept.fields.forEach((f, i) => {
+    if (f.type === 'auto') return;
+    v[f.key] = fromBox(f, document.getElementById('fld-' + i).value);
+  });
+  return v;
+}
+
+function recalc() {
+  const v = formValues();
+  dept.fields.forEach((f, i) => {
+    if (f.type !== 'auto') return;
+    const out = document.getElementById('fld-' + i);
+    const val = f.calc(v);
+    out.textContent = show(f, val);
+    out.dataset.value = val == null ? '' : val;
+  });
+}
+
+// "Last: 49 · Dec 10" under each box: newest earlier value from the app,
+// or else from the Excel / Power Automate data.
+async function drawHints() {
+  const date = dateVal(), sheet = dept.sheet, p = part;
+  let last = null, lastDate = null;
+  try {
+    const { data } = await NovusDB.entries.previous(sheet, p, date);
+    if (data) { last = data.data; lastDate = data.entry_date; }
+  } catch (_) {}
+  const excel = lastExcelRow(sheet, p, date);
+  if (sheet !== dept.sheet || p !== part || date !== dateVal()) return;   // user moved on
+  dept.fields.forEach((f, i) => {
+    let v = last ? last[f.key] : null, when = lastDate;
+    const ex = excel && excel.row[f.key];
+    const exOk = ex != null && String(ex).trim() !== '' && !String(ex).startsWith('#');
+    if ((v == null || v === '') && exOk) { v = ex; when = excel.date; }
+    else if (exOk && excel.date > (when || '')) { v = ex; when = excel.date; }
+    const hint = document.querySelectorAll('#de-fields .de-hint')[i];
+    if (!hint) return;
+    hint.textContent = (v == null || v === '' || f.type === 'text') ? '' : 'Last: ' + show(f, v) + ' · ' + niceDate(when);
+  });
+}
+
+function lastExcelRow(sheet, p, date) {
+  if (!excelRows || !excelRows[sheet]) return null;
+  const limit = excelSerial(date);
+  const col = dept.partColumn || (dept.parts === 'lines' ? 'Line' : null);
+  let best = null;
+  excelRows[sheet].forEach(r => {
+    const n = Number(r.Date);
+    if (isNaN(n) || n >= limit) return;
+    if (col && String(r[col] || '').trim().toLowerCase() !== String(p).toLowerCase()) return;
+    if (!best || n > best.n) best = { n, row: r };
+  });
+  if (!best) return null;
+  const d = new Date(Date.UTC(1899, 11, 30) + best.n * 86400000);
+  return { row: best.row, date: d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LOADING AND SAVING
+// ═══════════════════════════════════════════════════════════════════════════
+async function loadDay() {
+  const { data, error } = await NovusDB.entries.forDate(dateVal());
+  if (error) { NovusCore.Toast.error('Could not load entries: ' + error.message); }
+  dayEntries = {};
+  (data || []).forEach(r => { dayEntries[entryKey(r.sheet, r.part)] = r; });
+  drawAll();
+}
+
+function check(v) {
+  const problems = [];
+  dept.fields.forEach((f, i) => {
+    if (f.type === 'auto' || f.type === 'text' || f.type === 'yn') return;
+    const x = v[f.key];
+    const box = document.getElementById('fld-' + i);
+    let bad = '';
+    if (x == null) return;
+    if (isNaN(x)) bad = 'is not a number';
+    else if (f.type === 'int' && !Number.isInteger(x)) bad = 'must be a whole number';
+    else {
+      const shown = f.type === 'pct' ? x * 100 : x;
+      if (f.min != null && shown < f.min) bad = 'can\'t be below ' + f.min;
+      if (f.max != null && shown > f.max) bad = 'can\'t be above ' + f.max + (f.type === 'pct' ? '%' : '');
+    }
+    if (bad) { box.classList.add('bad'); problems.push((f.label || f.key).trim() + ' ' + bad); }
+  });
+  return problems;
+}
+
+async function save(evt) {
+  evt.preventDefault();
+  if (!canEdit) return;
+  const v = formValues();
+  const problems = check(v);
+  const err = document.getElementById('de-error');
+  if (problems.length) { err.textContent = problems.join(' · '); return; }
+
+  // keep only boxes that were filled in, plus the worked-out fields
+  const data = {};
+  Object.keys(v).forEach(k => { if (v[k] != null) data[k] = v[k]; });
+  dept.fields.filter(f => f.type === 'auto').forEach(f => {
+    const val = f.calc(v);
+    if (val != null && isFinite(val)) data[f.key] = Math.round(val * 1e6) / 1e6;
+  });
+  if (!Object.keys(data).length) { err.textContent = 'Nothing to save: every box is empty.'; return; }
+
+  const btn = document.getElementById('de-save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const user = NovusCore.getUser() || {};
+  const { error } = await NovusDB.entries.save(dateVal(), dept.sheet, part, data, user.username);
+  btn.disabled = false;
+  if (error) { err.textContent = 'Not saved: ' + error.message; drawSaveLabel(); return; }
+
+  dirty = false;
+  NovusCore.Toast.success(dept.title + (part ? ' ' + part : '') + ' saved for ' + niceDate(dateVal()));
+  // move on to the next line/site that isn't entered yet
+  const parts = partsOf(dept);
+  await loadDay();
+  const next = parts.find(p => !dayEntries[entryKey(dept.sheet, p)]);
+  if (parts.length > 1 && next && next !== part) { part = next; drawAll(); }
+  loadHistory();
+}
+function drawSaveLabel() { document.getElementById('de-save').textContent = partsOf(dept).length > 1 ? 'Save ' + part : 'Save'; }
+
+function clearForm() {
+  document.querySelectorAll('#de-fields input, #de-fields select, #de-fields textarea').forEach(i => { i.value = ''; i.classList.remove('bad'); });
+  dirty = true; recalc();
+}
+
+function confirmLeave() {
+  if (!dirty) return true;
+  if (confirm('You have unsaved numbers on this form. Leave without saving?')) { dirty = false; return true; }
+  return false;
+}
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ── Change history for the department ─────────────────────────────────────
+async function loadHistory() {
+  document.getElementById('de-hist-dept').textContent = dept.title;
+  const list = document.getElementById('de-history');
+  const { data, error } = await NovusDB.entries.history(dept.sheet, 15);
+  list.innerHTML = '';
+  if (error || !data || !data.length) { list.appendChild(el('li', 'de-muted', error ? 'Could not load the change log.' : 'No changes yet.')); return; }
+  const byKey = {}; dept.fields.forEach(f => byKey[f.key] = f);
+  data.forEach(h => {
+    const li = el('li');
+    const when = new Date(h.changed_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    li.appendChild(el('div', 'de-h-top', when + ' · ' + (h.changed_by || 'unknown') + ' · for ' + niceDate(h.entry_date) + (h.part ? ' · ' + h.part : '')));
+    const oldD = h.old_data || {}, newD = h.new_data || {};
+    const keys = [...new Set([...Object.keys(oldD), ...Object.keys(newD)])].filter(k => JSON.stringify(oldD[k]) !== JSON.stringify(newD[k]));
+    const f = k => byKey[k] || { key: k, type: 'text' };
+    const changes = keys.slice(0, 6).map(k => (f(k).label || k).trim() + ': ' + (k in oldD ? show(f(k), oldD[k]) + ' → ' : '') + show(f(k), newD[k]));
+    li.appendChild(el('div', 'de-h-body', changes.join(' · ') + (keys.length > 6 ? ' · +' + (keys.length - 6) + ' more' : '')));
+    list.appendChild(li);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// START
+// ═══════════════════════════════════════════════════════════════════════════
+(async function start() {
+  NovusCore.requireAuth();
+  const plant = await resolveActivePlant();
+  applyPlantBranding(plant);
+  canEdit = NovusCore.isAdmin();
+  document.getElementById('de-readonly').hidden = canEdit;
+
+  const want = new URLSearchParams(location.search).get('dept');
+  dept = DEPTS.find(d => d.sheet === want) || DEPTS[0];
+  part = partsOf(dept)[0];
+
+  const dateBox = document.getElementById('de-date');
+  dateBox.value = dateBox.dataset.current = todayStr();
+  dateBox.max = todayStr();
+  dateBox.addEventListener('change', () => setDate(dateBox.value));
+
+  await loadDay();
+  loadHistory();
+
+  // Excel/Power Automate values, only for the "Last: …" hints
+  fetch(plant.dataUrl + '?v=' + Date.now(), { cache: 'no-cache' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { excelRows = j; drawHints(); })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>

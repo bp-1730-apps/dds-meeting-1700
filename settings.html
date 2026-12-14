@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Settings – Novus Foods Ops Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="novus-styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script src="supabase-config.js"></script>
+  <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
+  <script>
+    // ── Multi-plant config ──────────────────────────────────────────────
+    // Settings are saved per plant -- this resolves which plant is active the same way dds-dashboard.html and
+    // hub.html do: URL ?plant=, then the last plant chosen in this
+    // browser, then plants.json's first entry. No "default plant" concept.
+    window.PLANTS_CONFIG_PROMISE = fetch('plants.json?v=' + Date.now(), { cache: 'no-cache' })
+      .then(r => r.json())
+      .catch(err => {
+        console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
+        return { plants: [{ id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730' }] };
+      });
+
+    async function resolveActivePlant(){
+      const config = await window.PLANTS_CONFIG_PROMISE;
+      const plants = config.plants || [];
+      const urlId = new URLSearchParams(location.search).get('plant');
+      let storedId = null;
+      try { storedId = localStorage.getItem('novus_active_plant'); } catch(_) {}
+      const wantId = urlId || storedId;
+      const plant = plants.find(p => p.id === wantId) || plants[0];
+      window.PLANTS_CONFIG = config;
+      window.ACTIVE_PLANT = plant;
+      try { localStorage.setItem('novus_active_plant', plant.id); } catch(_) {}
+      return plant;
+    }
+
+    function applyPlantBranding(plant){
+      document.title = 'Settings – ' + plant.name;
+      const tag = document.getElementById('plant-tag');
+      if(tag) tag.textContent = plant.shortLabel || plant.name;
+    }
+  </script>
+    <style>
+    [hidden] { display: none !important; }
+    .st-page { max-width: 1180px; margin: 0 auto; padding: 22px 22px 120px; }
+    .st-title-row h1 { font-size: 1.6rem; font-weight: 800; color: var(--text-1); letter-spacing: -.04em; display: flex; align-items: center; margin: 0; }
+    .plant-tag { font-size: .72rem; font-weight: 700; color: var(--green-d); background: var(--green-xll); border: 1px solid var(--green-ll); padding: 3px 10px; border-radius: 20px; margin-left: 12px; letter-spacing: 0; }
+    .st-sub { font-size: .85rem; color: var(--text-3); margin: 6px 0 18px; }
+    .st-layout { display: grid; grid-template-columns: 190px 1fr; gap: 22px; align-items: start; }
+    .st-side { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 2px; }
+    .st-side a { padding: 8px 12px; border-radius: 8px; font-size: .85rem; font-weight: 600; color: var(--text-2); text-decoration: none; }
+    .st-side a:hover { background: var(--surface-3); color: var(--text-1); }
+    .st-sections { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .st-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--ns-radius, 12px); padding: 18px 20px; scroll-margin-top: 76px; }
+    .st-card h2 { font-size: 1.05rem; font-weight: 800; color: var(--text-1); margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+    .st-scope { font-size: .68rem; font-weight: 700; padding: 2px 9px; border-radius: 20px; letter-spacing: .02em; }
+    .st-scope.plant  { background: var(--green-xll); color: var(--green-d); border: 1px solid var(--green-ll); }
+    .st-scope.device { background: var(--amber-ll); color: #78350f; border: 1px solid #fde68a; }
+    .st-row { display: grid; grid-template-columns: minmax(200px, 38%) 1fr; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+    .st-row-top { align-items: start; }
+    .st-row > label { font-size: .9rem; font-weight: 700; color: var(--text-1); }
+    .st-row > label small { display: block; font-weight: 500; font-size: .78rem; color: var(--text-3); margin-top: 3px; line-height: 1.4; }
+    .st-ctrl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .85rem; color: var(--text-2); }
+    .st-ctrl input[type=text], .st-ctrl input[type=number], .st-ctrl select, .st-ctrl textarea {
+      font: inherit; font-size: .9rem; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--border-2);
+      border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+    .st-ctrl input[type=text], .st-ctrl textarea { width: 100%; }
+    .st-ctrl input[type=number] { width: 90px; }
+    .st-ctrl textarea { resize: vertical; }
+    .st-ctrl input[type=range] { width: 220px; accent-color: var(--green); }
+    .st-ctrl input[type=color] { width: 48px; height: 40px; border: 1px solid var(--border-2); border-radius: 8px; padding: 2px; background: var(--surface); }
+    .st-ctrl output { font-weight: 700; color: var(--text-1); min-width: 48px; }
+    .st-swatches { display: flex; gap: 6px; }
+    .st-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-2); cursor: pointer; }
+    .st-switch { appearance: none; width: 46px; height: 26px; border-radius: 13px; background: var(--border-2); position: relative; cursor: pointer; transition: background .15s; }
+    .st-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+    .st-switch:checked { background: var(--green); }
+    .st-switch:checked::after { left: 23px; }
+    .st-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; }
+    .st-checks label { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-1); min-height: 32px; cursor: pointer; }
+    .st-checks input, .st-tabs input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
+    .st-tabs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+    .st-tabs li { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+    .st-tabs li input[type=text] { flex: 1; min-height: 34px; padding: 5px 8px; }
+    .st-file { font-family: 'JetBrains Mono', monospace; font-size: .72rem; color: var(--text-4); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+    .st-tabs button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text-1); font-weight: 700; cursor: pointer; }
+    .st-tabs button:disabled { opacity: .35; cursor: default; }
+    .st-note { font-size: .82rem; color: var(--text-3); line-height: 1.5; margin: 0 0 6px; }
+    .st-note code { font-size: .78rem; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; }
+    .st-warn { background: var(--amber-ll); color: #78350f; padding: 10px 12px; border-radius: 8px; margin-top: 10px; }
+    .st-example { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .8rem; color: var(--text-2); padding-top: 12px; border-top: 1px solid var(--border); }
+    .st-pill { padding: 4px 10px; border-radius: 20px; font-weight: 700; }
+    .st-pill-green { background: #dcfce7; color: #14532d; }
+    .st-pill-amber { background: #fef3c7; color: #78350f; }
+    .st-pill-red   { background: #fee2e2; color: #7f1d1d; }
+    .st-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .st-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--border-2);
+      background: var(--surface); color: var(--text-1); font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+    .st-btn:hover { background: var(--surface-3); }
+    .st-btn-primary { background: var(--green); border-color: var(--green); color: #fff; }
+    .st-btn-primary:hover { background: var(--green); filter: brightness(1.1); }
+    .st-btn-quiet { color: var(--text-3); }
+    .st-savebar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9000; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--surface); border: 1px solid var(--border-2); border-radius: 14px; padding: 10px 12px 10px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.2);
+      max-width: calc(100% - 24px); font-size: .85rem; font-weight: 700; color: var(--text-1); }
+    .st-error { color: var(--red); font-weight: 600; max-width: 420px; }
+    .st-users-wrap { overflow-x: auto; }
+    .st-users { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    .st-users th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); padding: 8px; border-bottom: 1px solid var(--border-2); }
+    .st-users td { padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text-1); }
+    .st-users input, .st-users select { font: inherit; font-size: .88rem; padding: 6px 8px; border: 1px solid var(--border-2); border-radius: 7px; background: var(--surface-2); color: var(--text-1); width: 100%; min-height: 36px; }
+    .st-denied { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px; max-width: 520px; }
+    .st-denied h2 { margin: 0 0 8px; color: var(--text-1); }
+    .st-denied p { color: var(--text-3); margin: 0 0 16px; }
+    @media (max-width: 800px) {
+      .st-page { padding: 14px 12px 140px; }
+      .st-layout { grid-template-columns: 1fr; }
+      .st-side { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+      .st-side a { white-space: nowrap; background: var(--surface); border: 1px solid var(--border); }
+      .st-row { grid-template-columns: 1fr; gap: 8px; }
+      .st-file { display: none; }
+      .st-ctrl input[type=range] { width: 100%; flex: 1; }
+    }
+  </style>
+</head>
+<body>
+<!-- ══ COMMAND CENTER HEADER ══════════════════════════════════════════════ -->
+<header class="cmd-header">
+  <div class="cmd-left">
+    <a href="hub.html" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--text-3);font-size:.8rem;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);transition:background .1s,color .1s;" onmouseenter="this.style.background='var(--surface-3)';this.style.color='var(--text-1)'" onmouseleave="this.style.background='var(--surface)';this.style.color='var(--text-3)'">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+    Hub
+    </a>
+    <a href="dds-announcements.html">
+      <img src="novus-logo.png" alt="Novus Foods" class="cmd-logo">
+    </a>
+    <div class="cmd-divider"></div>
+        <nav class="cmd-nav">
+      <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
+      <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
+      <a class="cmd-tab" href="play-call.html">Play Call</a>
+    </nav>
+  </div>
+  <div class="cmd-right">
+    <!-- ··· More menu -->
+    <div class="cmd-more-wrap" id="more-wrap">
+      <button class="btn-cmd-icon" id="btn-more" onclick="toggleMore(event)" title="More options">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+      </button>
+      <div class="more-dropdown hidden" id="more-dropdown">
+        <div class="sd-group-label">Quick Access</div>
+        <button class="sd-item" onclick="NovusCore.showNeedsAction();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Needs Action
+        </button>
+        <button class="sd-item" onclick="NovusCore.showRules();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Rules of Engagement
+        </button>
+        <button class="sd-item" onclick="NovusCore.showCoreValues();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Core Values
+        </button>
+        <button class="sd-item" onclick="NovusCore.showHelp();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Help & FAQ
+        </button>
+        <button class="sd-item" onclick="NovusCore.showMaintenance();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          Maintenance
+        </button>
+        <div class="sd-divider"></div>
+        <div class="sd-group-label">Session</div>
+        <button class="sd-item sd-item-danger" onclick="NovusCore.logout()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="st-page" id="st-page">
+  <div class="st-title-row">
+    <div>
+      <h1>Settings <span class="plant-tag" id="plant-tag"></span></h1>
+      <p class="st-sub">Changes preview on this page as you make them. Nothing is saved until you click <b>Save</b>.</p>
+    </div>
+  </div>
+
+  <div class="st-denied" id="st-denied" hidden>
+    <h2>Admins only</h2>
+    <p>Your account can view the Ops Hub but can't change its settings. Ask an admin if something needs changing.</p>
+    <a class="st-btn" href="hub.html">Back to the Hub</a>
+  </div>
+
+  <div class="st-layout" id="st-layout" hidden>
+    <nav class="st-side" id="st-side">
+      <a href="#sec-appearance">Appearance</a>
+      <a href="#sec-device">This device</a>
+      <a href="#sec-nav">Navigation</a>
+      <a href="#sec-dashboard">Dashboard</a>
+      <a href="#sec-status">Status rules</a>
+      <a href="#sec-banner">Banner</a>
+      <a href="#sec-people">People</a>
+      <a href="#sec-kiosk">Kiosk / TV</a>
+      <a href="#sec-users">Users</a>
+      <a href="#sec-security">Security</a>
+      <a href="#sec-backup">Backup &amp; reset</a>
+    </nav>
+
+    <div class="st-sections">
+
+      <!-- APPEARANCE -->
+      <section class="st-card" id="sec-appearance">
+        <h2>Appearance <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row">
+          <label for="accentColor">Accent colour<small>Buttons, the active tab and links.</small></label>
+          <div class="st-ctrl">
+            <input type="color" id="accentColor" data-key="accentColor">
+            <div class="st-swatches" id="st-swatches"></div>
+          </div>
+        </div>
+        <div class="st-row">
+          <label for="cornerRadius">Corner roundness<small>Cards and panels, in pixels.</small></label>
+          <div class="st-ctrl"><input type="range" id="cornerRadius" data-key="cornerRadius" data-type="number" min="0" max="24" step="2"><output data-for="cornerRadius"></output></div>
+        </div>
+        <div class="st-row">
+          <label for="density">Spacing<small>How much room inside panels.</small></label>
+          <div class="st-ctrl">
+            <select id="density" data-key="density">
+              <option value="compact">Compact — more on screen</option>
+              <option value="comfortable">Comfortable (default)</option>
+              <option value="spacious">Spacious — easier to read from a distance</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- THIS DEVICE -->
+      <section class="st-card" id="sec-device">
+        <h2>This device <span class="st-scope device">Only this browser</span></h2>
+        <div class="st-row">
+          <label for="theme">Theme<small>Dark is new; a few older panels keep light colours.</small></label>
+          <div class="st-ctrl">
+            <select id="theme" data-key="theme">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="auto">Match this computer</option>
+            </select>
+          </div>
+        </div>
+        <div class="st-row">
+          <label for="textScale">Text size<small>100% is normal. Floor TVs usually read best at 125–150%.</small></label>
+          <div class="st-ctrl"><input type="range" id="textScale" data-key="textScale" data-type="number" min="80" max="150" step="5"><output data-for="textScale" data-suffix="%"></output></div>
+        </div>
+        <div class="st-row">
+          <label for="reduceMotion">Reduce motion<small>Turns off animations and pulsing dots.</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="reduceMotion" data-key="reduceMotion"></div>
+        </div>
+        <div class="st-row">
+          <label for="highContrast">High contrast<small>Darker grey text and stronger borders.</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="highContrast" data-key="highContrast"></div>
+        </div>
+        <div class="st-row">
+          <label for="lockLayout">Lock dashboard layout<small>Stops panels being dragged or resized. Recommended on tablets and touchscreens.</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="lockLayout" data-key="lockLayout"></div>
+        </div>
+      </section>
+
+      <!-- NAVIGATION -->
+      <section class="st-card" id="sec-nav">
+        <h2>Navigation <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row st-row-top">
+          <label>Header tabs<small>Tick to show, rename, and use the arrows to reorder.</small></label>
+          <div class="st-ctrl"><ul class="st-tabs" id="st-tabs"></ul></div>
+        </div>
+        <div class="st-row">
+          <label for="landingPage">Page after login</label>
+          <div class="st-ctrl"><select id="landingPage" data-key="landingPage"></select></div>
+        </div>
+        <div class="st-row">
+          <label for="mobileMenu">Menu button on small screens<small>Below 1,024 px wide the tabs don't fit; this shows a ☰ button instead.</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="mobileMenu" data-key="mobileMenu"></div>
+        </div>
+        <div class="st-row st-row-top">
+          <label>··· menu items<small>Untick to hide an item for everyone.</small></label>
+          <div class="st-ctrl st-checks" id="st-menu-items"></div>
+        </div>
+      </section>
+
+      <!-- DASHBOARD -->
+      <section class="st-card" id="sec-dashboard">
+        <h2>Dashboard <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row st-row-top">
+          <label>Panels shown<small>Untick a panel to hide it on the DDS Dashboard.</small></label>
+          <div class="st-ctrl st-checks" id="st-panels"></div>
+        </div>
+        <div class="st-row">
+          <label for="autoRefreshOn">Auto-refresh on open<small>Reloads the dashboard data on a timer without anyone clicking.</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="autoRefreshOn" data-key="autoRefreshOn"></div>
+        </div>
+        <div class="st-row">
+          <label for="autoRefreshMins">Refresh every</label>
+          <div class="st-ctrl">
+            <select id="autoRefreshMins" data-key="autoRefreshMins" data-type="number">
+              <option value="5">5 min</option><option value="10">10 min</option>
+              <option value="15">15 min</option><option value="30">30 min</option>
+            </select>
+          </div>
+        </div>
+        <div class="st-row">
+          <label for="freshHours">"Fresh" data window<small>Newest data younger than this shows a green "Updated" badge.</small></label>
+          <div class="st-ctrl"><input type="number" id="freshHours" data-key="freshHours" data-type="number" min="1" max="168"> hours</div>
+        </div>
+        <div class="st-row">
+          <label for="staleHours">"Stale" after<small>Older than this shows a red "stale data" badge. In between is amber.</small></label>
+          <div class="st-ctrl"><input type="number" id="staleHours" data-key="staleHours" data-type="number" min="2" max="336"> hours</div>
+        </div>
+      </section>
+
+      <!-- STATUS RULES -->
+      <section class="st-card" id="sec-status">
+        <h2>Plant status bar rules <span class="st-scope plant">Whole plant</span></h2>
+        <p class="st-note">The coloured bar under the dashboard header. "Plant OEE" = the average OEE of all lines on the newest day with OEE data. "Code Reds" = L2L "Machine Down" dispatches that day.</p>
+        <div class="st-row">
+          <label for="oeeGreen">Green at or above<small>Needs this OEE <b>and</b> zero Code Reds.</small></label>
+          <div class="st-ctrl"><input type="number" id="oeeGreen" data-key="oeeGreen" data-type="number" min="0" max="100"> % OEE</div>
+        </div>
+        <div class="st-row">
+          <label for="oeeAmber">Red below</label>
+          <div class="st-ctrl"><input type="number" id="oeeAmber" data-key="oeeAmber" data-type="number" min="0" max="100"> % OEE</div>
+        </div>
+        <div class="st-row">
+          <label for="codeRedAmberMax">Code Reds before Red<small>More Code Reds than this turns the bar Red, whatever the OEE.</small></label>
+          <div class="st-ctrl"><input type="number" id="codeRedAmberMax" data-key="codeRedAmberMax" data-type="number" min="0" max="20"></div>
+        </div>
+        <div class="st-row">
+          <label for="countZeroOeeLines">Count lines at 0% OEE<small>On = a line that ran but made nothing pulls the plant average down. Off = it's left out (the old behaviour).</small></label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="countZeroOeeLines" data-key="countZeroOeeLines"></div>
+        </div>
+        <div class="st-example" id="st-status-example"></div>
+      </section>
+
+      <!-- BANNER -->
+      <section class="st-card" id="sec-banner">
+        <h2>Plant banner <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row">
+          <label for="bannerText">Message<small>Shown across the top of every page. Leave empty for none. Max 200 characters.</small></label>
+          <div class="st-ctrl"><input type="text" id="bannerText" data-key="bannerText" maxlength="200" placeholder="e.g. SQF audit Thursday — all areas audit-ready by 6 am"></div>
+        </div>
+        <div class="st-row">
+          <label for="bannerColor">Colour</label>
+          <div class="st-ctrl">
+            <select id="bannerColor" data-key="bannerColor">
+              <option value="blue">Blue — information</option>
+              <option value="green">Green — good news</option>
+              <option value="amber">Amber — heads up</option>
+              <option value="red">Red — urgent</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- PEOPLE -->
+      <section class="st-card" id="sec-people">
+        <h2>People <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row st-row-top">
+          <label for="people">Owner names<small>One per line. Offered as suggestions when someone types an owner in Needs Action, so the same person isn't spelled three ways.</small></label>
+          <div class="st-ctrl"><textarea id="people" rows="7" placeholder="Albert Mendoza&#10;Maintenance&#10;QA"></textarea></div>
+        </div>
+      </section>
+
+      <!-- KIOSK -->
+      <section class="st-card" id="sec-kiosk">
+        <h2>Kiosk / TV mode <span class="st-scope device">Only this browser</span></h2>
+        <p class="st-note">For a floor TV: hides the header and moves through the chosen pages on a timer. Any browser can also turn it on for one visit by adding <code>?kiosk=1</code> to the address.</p>
+        <div class="st-row">
+          <label for="kiosk">Kiosk mode on this device</label>
+          <div class="st-ctrl"><input type="checkbox" class="st-switch" id="kiosk" data-key="kiosk"></div>
+        </div>
+        <div class="st-row st-row-top">
+          <label>Pages to cycle through<small>In header-tab order.</small></label>
+          <div class="st-ctrl st-checks" id="st-kiosk-pages"></div>
+        </div>
+        <div class="st-row">
+          <label for="kioskSeconds">Seconds on each page<small>0 = stay on one page.</small></label>
+          <div class="st-ctrl"><input type="number" id="kioskSeconds" data-key="kioskSeconds" data-type="number" min="0" max="3600"> s</div>
+        </div>
+      </section>
+
+      <!-- USERS -->
+      <section class="st-card" id="sec-users">
+        <h2>Users <span class="st-scope plant">Saves right away</span></h2>
+        <p class="st-note"><b>Add a person:</b> Supabase → Authentication → Users → <b>Add user</b> → <b>Create new user</b>, enter their work email and a temporary password, tick <b>Auto Confirm User</b>. They appear here as a <b>viewer</b>; switch them to admin if they should enter or change data. They can change their password with "Forgot password?" on the login page.<br>
+        <b>Remove a person:</b> delete them in Supabase → Authentication → Users.</p>
+        <div class="st-users-wrap">
+          <table class="st-users">
+            <thead><tr><th>Email</th><th>Name shown in the app</th><th>Role</th></tr></thead>
+            <tbody id="st-users"><tr><td colspan="3" class="st-note">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECURITY -->
+      <section class="st-card" id="sec-security">
+        <h2>Security <span class="st-scope plant">Whole plant</span></h2>
+        <div class="st-row">
+          <label for="idleLogoutMins">Log out after no activity<small>0 = never. Doesn't apply to kiosk devices.</small></label>
+          <div class="st-ctrl"><input type="number" id="idleLogoutMins" data-key="idleLogoutMins" data-type="number" min="0" max="720"> minutes</div>
+        </div>
+        <p class="st-note">Sign-ins and permissions are checked by the database: viewers can't change data, and people who aren't signed in can't read it.</p>
+      </section>
+
+      <!-- BACKUP -->
+      <section class="st-card" id="sec-backup">
+        <h2>Backup &amp; reset</h2>
+        <div class="st-actions">
+          <button class="st-btn" type="button" onclick="exportSettings()">Download settings file</button>
+          <label class="st-btn">Load settings file<input type="file" accept=".json" hidden onchange="importSettings(event)"></label>
+          <button class="st-btn st-btn-quiet" type="button" onclick="resetPlant()">Reset plant to defaults</button>
+          <button class="st-btn st-btn-quiet" type="button" onclick="resetThisDevice()">Reset this device</button>
+        </div>
+        <p class="st-note" id="st-updated"></p>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<div class="st-savebar" id="st-savebar" hidden>
+  <span id="st-dirty-msg">Unsaved changes</span>
+  <span class="st-error" id="st-error"></span>
+  <button class="st-btn st-btn-quiet" type="button" onclick="location.reload()">Discard</button>
+  <button class="st-btn st-btn-primary" type="button" id="st-save" onclick="saveAll()">Save</button>
+</div>
+
+<script>
+// ── What the page offers ─────────────────────────────────────────────────
+const PANELS = [
+  ['panel-safety', 'Safety'], ['panel-quality', 'Quality'], ['panel-production', 'Production Summary'],
+  ['panel-sanitation', 'Sanitation'], ['panel-costs', 'Costs'], ['panel-hr', 'HR | Training'],
+  ['panel-sap', 'SAP Metrics'], ['panel-warehouse', 'Warehouse'], ['panel-inventory', 'Inventory Control'],
+  ['panel-highlights', 'Highlights'],
+];
+const MENU_ITEMS = [
+  ['needsAction', 'Needs Action'], ['rules', 'Rules of Engagement'], ['coreValues', 'Core Values'],
+  ['help', 'Help & FAQ'], ['maintenance', 'Maintenance'],
+];
+const SWATCHES = ['#1d4ed8', '#0d9488', '#16a34a', '#7c3aed', '#DA1E75', '#F47B20', '#334155'];
+
+let draft = {};        // the values being edited
+let dirty = false;
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function el(tag, attrs, text) {
+  const e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(k => e.setAttribute(k, attrs[k]));
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function markDirty() {
+  dirty = true;
+  document.getElementById('st-savebar').hidden = false;
+  document.getElementById('st-error').textContent = '';
+  NovusSettings.preview(draft);
+  renderStatusExample();
+}
+
+// ── Simple fields: any input with data-key ────────────────────────────────
+function fillSimpleFields() {
+  document.querySelectorAll('[data-key]').forEach(input => {
+    const key = input.dataset.key;
+    if (input.type === 'checkbox') input.checked = !!draft[key];
+    else input.value = draft[key];
+    showOutput(input);
+  });
+}
+
+function showOutput(input) {
+  const out = document.querySelector('output[data-for="' + input.id + '"]');
+  if (out) out.textContent = input.value + (out.dataset.suffix || ' px');
+}
+
+function wireSimpleFields() {
+  document.querySelectorAll('[data-key]').forEach(input => {
+    input.addEventListener('input', () => {
+      const key = input.dataset.key;
+      if (input.type === 'checkbox') draft[key] = input.checked;
+      else if (input.dataset.type === 'number') draft[key] = Number(input.value);
+      else draft[key] = input.value;
+      showOutput(input);
+      markDirty();
+    });
+  });
+}
+
+// ── Colour swatches ───────────────────────────────────────────────────────
+function buildSwatches() {
+  const box = document.getElementById('st-swatches');
+  SWATCHES.forEach(c => {
+    const b = el('button', { type: 'button', title: c, class: 'st-swatch' });
+    b.style.background = c;
+    b.onclick = () => {
+      draft.accentColor = c;
+      document.getElementById('accentColor').value = c;
+      markDirty();
+    };
+    box.appendChild(b);
+  });
+}
+
+// ── Header tabs list (show / rename / reorder) ────────────────────────────
+function buildTabs() {
+  const list = document.getElementById('st-tabs');
+  list.innerHTML = '';
+  draft.navTabs.forEach((tab, i) => {
+    const li = el('li');
+    const show = el('input', { type: 'checkbox', title: 'Show this tab' });
+    show.checked = tab.visible;
+    show.onchange = () => { tab.visible = show.checked; markDirty(); };
+
+    const label = el('input', { type: 'text', maxlength: '24' });
+    label.value = tab.label;
+    label.oninput = () => { tab.label = label.value || tab.href; markDirty(); };
+
+    const file = el('span', { class: 'st-file' }, tab.href);
+
+    const up = el('button', { type: 'button', title: 'Move up' }, '↑');
+    up.disabled = i === 0;
+    up.onclick = () => { move(i, -1); };
+    const down = el('button', { type: 'button', title: 'Move down' }, '↓');
+    down.disabled = i === draft.navTabs.length - 1;
+    down.onclick = () => { move(i, 1); };
+
+    li.append(show, label, file, up, down);
+    list.appendChild(li);
+  });
+  buildLandingOptions();
+  buildKioskPages();
+}
+
+function move(i, step) {
+  const tabs = draft.navTabs;
+  const j = i + step;
+  [tabs[i], tabs[j]] = [tabs[j], tabs[i]];
+  buildTabs();
+  markDirty();
+}
+
+function buildLandingOptions() {
+  const sel = document.getElementById('landingPage');
+  sel.innerHTML = '';
+  sel.appendChild(el('option', { value: 'hub.html' }, 'Hub'));
+  draft.navTabs.forEach(t => sel.appendChild(el('option', { value: t.href }, t.label)));
+  sel.value = draft.landingPage;
+}
+
+// ── Checkbox groups ───────────────────────────────────────────────────────
+// key: the setting (an array). items: [value, label]. invert: the setting
+// lists what's HIDDEN, so a ticked box means "not in the list".
+function buildChecks(boxId, key, items, invert) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = '';
+  items.forEach(([value, label]) => {
+    const lab = el('label');
+    const cb = el('input', { type: 'checkbox' });
+    const inList = (draft[key] || []).includes(value);
+    cb.checked = invert ? !inList : inList;
+    cb.onchange = () => {
+      const wantInList = invert ? !cb.checked : cb.checked;
+      let list = (draft[key] || []).filter(v => v !== value);
+      if (wantInList) list.push(value);
+      if (key === 'kioskPages') {   // keep header-tab order
+        const order = draft.navTabs.map(t => t.href);
+        list.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      }
+      draft[key] = list;
+      markDirty();
+    };
+    lab.append(cb, document.createTextNode(' ' + label));
+    box.appendChild(lab);
+  });
+}
+
+function buildKioskPages() {
+  buildChecks('st-kiosk-pages', 'kioskPages', draft.navTabs.map(t => [t.href, t.label]), false);
+}
+
+// ── People ────────────────────────────────────────────────────────────────
+function wirePeople() {
+  const box = document.getElementById('people');
+  box.value = (draft.people || []).join('\n');
+  box.addEventListener('input', () => {
+    draft.people = box.value.split('\n').map(s => s.trim()).filter(Boolean);
+    markDirty();
+  });
+}
+
+// ── Status bar example, so the rules are easy to check ────────────────────
+function statusFor(oee, codeReds) {
+  if (oee < draft.oeeAmber || codeReds > draft.codeRedAmberMax) return 'Red';
+  if (oee >= draft.oeeGreen && codeReds === 0) return 'Green';
+  return 'Amber';
+}
+function renderStatusExample() {
+  const box = document.getElementById('st-status-example');
+  const cases = [[70, 0], [70, 1], [60, 0], [60, 2], [50, 0]];
+  box.innerHTML = '<b>With these rules:</b> ';
+  cases.forEach(([o, c]) => {
+    const s = statusFor(o, c);
+    box.appendChild(el('span', { class: 'st-pill st-pill-' + s.toLowerCase() },
+      o + '% OEE, ' + c + ' Code Red' + (c === 1 ? '' : 's') + ' → ' + s));
+  });
+}
+
+// ── Checks before saving ──────────────────────────────────────────────────
+function problems() {
+  const p = [];
+  if (!(draft.oeeAmber < draft.oeeGreen)) p.push('"Red below" must be lower than "Green at or above".');
+  if (draft.oeeGreen > 100 || draft.oeeAmber < 0) p.push('OEE limits must be between 0 and 100%.');
+  if (!(draft.freshHours < draft.staleHours)) p.push('"Fresh" hours must be fewer than "Stale after" hours.');
+  if (!draft.navTabs.some(t => t.visible)) p.push('Keep at least one header tab visible.');
+  if (draft.codeRedAmberMax < 0) p.push('Code Reds before Red can\'t be negative.');
+  return p;
+}
+
+async function saveAll() {
+  const p = problems();
+  const err = document.getElementById('st-error');
+  if (p.length) { err.textContent = p.join(' '); return; }
+  const btn = document.getElementById('st-save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const result = await NovusSettings.save(draft);
+  btn.disabled = false; btn.textContent = 'Save';
+  if (result.ok) {
+    dirty = false;
+    document.getElementById('st-savebar').hidden = true;
+    NovusCore.Toast.success('Settings saved for ' + (window.ACTIVE_PLANT ? window.ACTIVE_PLANT.shortLabel : 'this plant'));
+    showUpdated();
+  } else {
+    err.textContent = 'Saved in this browser, but not for the plant: ' + result.error + ' (Has app_settings.sql been run?)';
+  }
+}
+
+// ── Backup and reset ──────────────────────────────────────────────────────
+function exportSettings() {
+  const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: 'ops-hub-settings-' + NovusSettings.plantId() + '.json' });
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function importSettings(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  file.text().then(text => {
+    let loaded;
+    try { loaded = JSON.parse(text); } catch (_) { NovusCore.Toast.error('That file isn\'t a settings file.'); return; }
+    // keep only keys this app knows about
+    const known = Object.assign({}, NovusSettings.PLANT_DEFAULTS, NovusSettings.DEVICE_DEFAULTS);
+    Object.keys(loaded).forEach(k => { if (k in known) draft[k] = loaded[k]; });
+    renderAll();
+    markDirty();
+    NovusCore.Toast.info('Loaded — check the values, then click Save.');
+  });
+  evt.target.value = '';
+}
+
+function resetPlant() {
+  if (!confirm('Put every whole-plant setting back to its default? You can still Discard before saving.')) return;
+  Object.assign(draft, JSON.parse(JSON.stringify(NovusSettings.PLANT_DEFAULTS)));
+  renderAll();
+  markDirty();
+}
+
+function resetThisDevice() {
+  if (!confirm('Put this browser\'s theme, text size and kiosk settings back to defaults?')) return;
+  NovusSettings.resetDevice();
+  draft = JSON.parse(JSON.stringify(NovusSettings.all()));
+  renderAll();
+  NovusCore.Toast.success('This device is back to defaults.');
+}
+
+async function showUpdated() {
+  const out = document.getElementById('st-updated');
+  if (!window.NovusDB || !NovusDB.appSettings) { out.textContent = 'Supabase isn\'t loaded, so settings are saved in this browser only.'; return; }
+  const { data } = await NovusDB.appSettings.get(NovusSettings.plantId());
+  out.textContent = data && data.updated_at
+    ? 'Plant settings last saved ' + new Date(data.updated_at).toLocaleString() + (data.updated_by ? ' by ' + data.updated_by : '') + '.'
+    : 'No plant settings saved yet — every plant setting is at its default.';
+}
+
+function renderAll() {
+  fillSimpleFields();
+  buildTabs();
+  buildChecks('st-menu-items', 'hiddenMenuItems', MENU_ITEMS, true);
+  buildChecks('st-panels', 'hiddenPanels', PANELS, true);
+  document.getElementById('people').value = (draft.people || []).join('\n');
+  renderStatusExample();
+}
+
+// ── Users: role and display name, saved immediately ───────────────────────
+async function loadUsers() {
+  const body = document.getElementById('st-users');
+  const { data, error } = await NovusDB.users.list();
+  body.innerHTML = '';
+  if (error || !data) { body.appendChild(rowMsg('Could not load users' + (error ? ': ' + error.message : '') + '.')); return; }
+  const me = (NovusCore.getUser() || {}).email;
+  data.forEach(u => {
+    const tr = el('tr');
+    tr.appendChild(el('td', {}, u.email));
+
+    const nameTd = el('td'); const name = el('input', { type: 'text', maxlength: '40' });
+    name.value = u.username;
+    name.onchange = async () => {
+      const v = name.value.trim();
+      if (!v) { name.value = u.username; return; }
+      const { error } = await NovusDB.users.update(u.id, { username: v });
+      if (error) { NovusCore.Toast.error('Not saved: ' + error.message); name.value = u.username; return; }
+      u.username = v; NovusCore.Toast.success('Name saved');
+    };
+    nameTd.appendChild(name); tr.appendChild(nameTd);
+
+    const roleTd = el('td'); const role = el('select');
+    [['admin', 'Admin — can enter and change'], ['viewer', 'Viewer — read only']].forEach(([v, t]) => role.appendChild(new Option(t, v)));
+    role.value = u.role;
+    if (u.email === me) { role.disabled = true; role.title = 'You can\'t change your own role. Ask another admin.'; }
+    role.onchange = async () => {
+      const { error } = await NovusDB.users.update(u.id, { role: role.value });
+      if (error) { NovusCore.Toast.error('Not saved: ' + error.message); role.value = u.role; return; }
+      u.role = role.value; NovusCore.Toast.success(u.email + ' is now ' + (u.role === 'admin' ? 'an admin' : 'a viewer'));
+    };
+    roleTd.appendChild(role); tr.appendChild(roleTd);
+    body.appendChild(tr);
+  });
+}
+function rowMsg(text) { const tr = el('tr'); const td = el('td', { colspan: '3', class: 'st-note' }, text); tr.appendChild(td); return tr; }
+
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ── Start ─────────────────────────────────────────────────────────────────
+(async function start() {
+  NovusCore.requireAuth();
+  const plant = await resolveActivePlant();
+  applyPlantBranding(plant);
+  if (!NovusCore.isAdmin()) { document.getElementById('st-denied').hidden = false; return; }
+
+  await NovusSettings.loadFromServer();
+  draft = JSON.parse(JSON.stringify(NovusSettings.all()));
+
+  buildSwatches();
+  renderAll();
+  wireSimpleFields();
+  wirePeople();
+  showUpdated();
+  loadUsers();
+  document.getElementById('st-layout').hidden = false;
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * novus-interactions.js — Novus Foods 1700 Ops Hub
+ * novus-interactions.js — Novus Foods 1730 Ops Hub
  * Premium micro-interactions: spring press, card reveals, smooth focus, ripples.
  * Add <script src="novus-interactions.js" defer></script> to every page.
  * Zero dependencies. Zero framework. Pure tactile delight.

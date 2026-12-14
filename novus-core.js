@@ -1,6 +1,6 @@
 // @ts-nocheck
 /**
- * novus-core.js — Novus Foods 1700 Ops Hub
+ * novus-core.js — Novus Foods 1730 Ops Hub
  * ==========================================
  * Shared utilities loaded by every page.
  * Must be included AFTER novus-styles.css and BEFORE any page script.
@@ -15,6 +15,21 @@
  *   NovusCore.WorkbookCache.save(f)  — save uploaded file to sessionStorage
  */
 
+// ── Safe text helpers (used by every page) ─────────────────────────────────
+// esc(x): turns typed text into harmless text before it goes into HTML, so
+// "<script>" shows as the characters < s c r i p t >, never runs as code.
+// safeId(x): keeps only letters, digits, _ and - (for ids inside onclick="…").
+// safeUrl(x): allows only http(s) links and pasted images; anything else → ''.
+window.esc = function (x) {
+  return String(x == null ? '' : x).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+};
+window.safeId = function (x) { return String(x == null ? '' : x).replace(/[^\w-]/g, ''); };
+window.safeUrl = function (x) {
+  const s = String(x == null ? '' : x).trim();
+  return /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/i.test(s) ? s : '';
+};
+
 window.NovusCore = (() => {
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -25,14 +40,20 @@ window.NovusCore = (() => {
    * If no valid session exists, redirects immediately to index.html.
    */
   function requireAuth() {
-    try {
-      const raw  = sessionStorage.getItem('novus1730_user');
-      const user = raw ? JSON.parse(raw) : null;
-      if (!user || user.plant !== '1700') {
-        window.location.replace('index.html');
-      }
-    } catch (_) {
-      window.location.replace('index.html');
+    // 1. Quick check of the copy kept by the login page (instant, no flash)
+    let user = null;
+    try { user = JSON.parse(sessionStorage.getItem('novus1730_user')); } catch (_) {}
+    if (!user || user.plant !== '1730') { window.location.replace('index.html'); return; }
+
+    // 2. Real check with Supabase: is there still a valid sign-in? Also picks
+    //    up a role change an admin made since this person logged in.
+    if (window.NovusAuth) {
+      NovusAuth.session().then(session => {
+        if (!session) { logout(); return; }
+        NovusAuth.cacheProfile(session.user).then(r => {
+          if (r && r.user && r.user.role !== user.role) location.reload();
+        });
+      }).catch(() => {});
     }
   }
 
@@ -64,7 +85,8 @@ window.NovusCore = (() => {
    * logout()
    * Clears all session data then redirects to the login page.
    */
-  function logout() {
+  async function logout() {
+    try { if (window.NovusAuth) await NovusAuth.signOut(); } catch(_) {}
     try { sessionStorage.clear(); } catch(_) {}
     try { localStorage.removeItem('novus_playcall_cache'); } catch(_) {}
     window.location.href = 'index.html';
@@ -271,7 +293,7 @@ window.NovusCore = (() => {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <div class="cv-sub">The principles that guide everything we do at Plant 1700.</div>
+        <div class="cv-sub">The principles that guide everything we do at Plant 1730.</div>
         <div class="cv-grid">
           ${VALUES.map((v, i) => `
             <div class="cv-card" style="animation-delay:${i * 0.06}s" onclick="NovusCore._bounceCard(this)">
@@ -351,12 +373,12 @@ window.NovusCore = (() => {
       const colonIdx = r.text.indexOf(':');
       const name = colonIdx > -1 ? r.text.slice(0, colonIdx).trim() : r.text;
       const desc = colonIdx > -1 ? r.text.slice(colonIdx + 1).trim() : '';
-      return `<div class="roe-card" style="animation-delay:${i * 0.06}s" data-id="${r.id}" onclick="NovusCore._bounceCard(this)">
-        ${canEdit ? `<button class="roe-delete" onclick="NovusCore._roeDelete('${r.id}')" title="Delete rule">
+      return `<div class="roe-card" style="animation-delay:${i * 0.06}s" data-id="${safeId(r.id)}" onclick="NovusCore._bounceCard(this)">
+        ${canEdit ? `<button class="roe-delete" onclick="NovusCore._roeDelete('${safeId(r.id)}')" title="Delete rule">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>` : ''}
-        <span class="roe-card-name">${name}</span>
-        <div class="roe-card-body" ${canEdit ? `contenteditable="true" onblur="NovusCore._roeEdit('${r.id}',this.innerText)"` : ''}>${desc}</div>
+        <span class="roe-card-name">${esc(name)}</span>
+        <div class="roe-card-body" ${canEdit ? `contenteditable="true" onblur="NovusCore._roeEdit('${safeId(r.id)}',this.innerText)"` : ''}>${esc(desc)}</div>
       </div>`;
     }).join('') || '<p style="color:rgba(255,255,255,.4);text-align:center;padding:20px;">No rules found.</p>';
   }
@@ -486,22 +508,22 @@ window.NovusCore = (() => {
     }
     list.innerHTML = display.map((a, i) => {
       const done = !!(a.completedDate);
-      return `<div class="na-card${done ? ' na-card-done' : ''}" data-id="${a.id}" style="animation-delay:${i * 0.04}s">
+      return `<div class="na-card${done ? ' na-card-done' : ''}" data-id="${safeId(a.id)}" style="animation-delay:${i * 0.04}s">
         <input type="checkbox" class="na-check" ${done ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}
-          onchange="NovusCore._naToggle('${a.id}',this.checked)" title="${done ? 'Mark open' : 'Mark done'}">
+          onchange="NovusCore._naToggle('${safeId(a.id)}',this.checked)" title="${done ? 'Mark open' : 'Mark done'}">
         <div class="na-card-body">
           <div class="na-desc${done ? ' na-strike' : ''}"
-            ${canEdit ? `contenteditable="true" onblur="NovusCore._naEditField('${a.id}','description',this.innerText)"` : ''}
-            title="${canEdit ? 'Click to edit description' : ''}">${a.description}</div>
+            ${canEdit ? `contenteditable="true" onblur="NovusCore._naEditField('${safeId(a.id)}','description',this.innerText)"` : ''}
+            title="${canEdit ? 'Click to edit description' : ''}">${esc(a.description)}</div>
           <div class="na-meta">
-            <span class="na-date-tag">${a.date}</span>
+            <span class="na-date-tag">${esc(a.date)}</span>
             <span class="na-owner${done ? ' na-strike' : ''}"
-              ${canEdit ? `contenteditable="true" onblur="NovusCore._naEditField('${a.id}','owner',this.innerText)"` : ''}
-              title="${canEdit ? 'Click to edit owner' : ''}">${a.owner}</span>
-            ${done ? `<span class="na-done-tag">✓ ${a.completedDate}</span>` : '<span class="na-open-tag">Open</span>'}
+              ${canEdit ? `contenteditable="true" onblur="NovusCore._naEditField('${safeId(a.id)}','owner',this.innerText)"` : ''}
+              title="${canEdit ? 'Click to edit owner' : ''}">${esc(a.owner)}</span>
+            ${done ? `<span class="na-done-tag">✓ ${esc(a.completedDate)}</span>` : '<span class="na-open-tag">Open</span>'}
           </div>
         </div>
-        ${canEdit ? `<button class="na-delete" onclick="NovusCore._naDelete('${a.id}')" title="Delete">
+        ${canEdit ? `<button class="na-delete" onclick="NovusCore._naDelete('${safeId(a.id)}')" title="Delete">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>` : ''}
       </div>`;
@@ -633,7 +655,7 @@ window.NovusCore = (() => {
     },
     {
       q: 'What is the Plant Status Bar at the top of the dashboard?',
-      a: 'The colored bar below the navigation summarizes overall plant health at a glance. Green means OEE is at or above 65% and there are no Code Red issues. Amber means OEE is between 55–65% or there is one Code Red. Red means OEE is below 55% or there are multiple Code Red issues. The bar updates every time you Refresh.',
+      a: 'The colored bar below the navigation summarizes overall plant health at a glance. With the default rules, Green means plant OEE is at or above 65% with no Code Reds; Red means OEE is below 55% or there is more than one Code Red; anything in between is Amber. Admins can change these limits in Settings → Status rules. The bar updates every time you Refresh.',
     },
     {
       q: 'How do I add a new user to the app?',
@@ -675,7 +697,7 @@ window.NovusCore = (() => {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <div class="help-sub">Common questions about the Novus Foods 1700 Ops Hub.</div>
+        <div class="help-sub">Common questions about the Novus Foods 1730 Ops Hub.</div>
         <div class="help-search-wrap">
           <input class="help-search" id="help-search" type="text" placeholder="Search questions…" oninput="NovusCore._helpFilter(this.value)">
         </div>
@@ -690,7 +712,7 @@ window.NovusCore = (() => {
             </div>`).join('')}
         </div>
         <div class="help-footer">
-          Plant 1700 &nbsp;·&nbsp; Ops Hub v3 "Slate &amp; Signal" &nbsp;·&nbsp;
+          Plant 1730 · Buena Park, CA &nbsp;·&nbsp; Ops Hub v3 "Slate &amp; Signal" &nbsp;·&nbsp;
           <span style="opacity:.4;">For technical issues contact your administrator.</span>
         </div>
       </div>`;
@@ -783,7 +805,7 @@ window.NovusCore = (() => {
       urgency:   ['On time', 'Due this week', 'Overdue'],
       why:       'The Needs Action table keeps every item ever created — open and completed — forever. After months of use this table can have hundreds of rows, slowing down the overlay. Announcements and play call items accumulate similarly.',
       steps: [
-        { label: 'Go to Supabase → SQL Editor', code: null, note: 'Open app.supabase.com → project easfrwilbxypcdooawtt → SQL Editor.' },
+        { label: 'Go to Supabase → SQL Editor', code: null, note: 'Open app.supabase.com → your project → SQL Editor.' },
         { label: 'Check row counts', code: "SELECT 'announcements' AS tbl, COUNT(*) AS rows FROM announcements\nUNION ALL SELECT 'needs_action', COUNT(*) FROM needs_action\nUNION ALL SELECT 'rules',        COUNT(*) FROM rules\nUNION ALL SELECT 'play_call',    COUNT(*) FROM play_call;", note: 'If needs_action exceeds 200 rows or announcements exceeds 100, run the cleanup below.' },
         { label: 'Archive old completed action items', code: "DELETE FROM needs_action\nWHERE (completed_date IS NOT NULL AND completed_date != '')\n  AND completed_date::date < CURRENT_DATE - INTERVAL '90 days';", note: 'Removes completed items older than 90 days.' },
         { label: 'Archive old announcements', code: "DELETE FROM announcements\nWHERE created_at < NOW() - INTERVAL '6 months';", note: 'Removes announcements older than 6 months.' },

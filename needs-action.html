@@ -7,10 +7,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="novus-styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="supabase-config.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
   <style>
     .page { padding-top:24px; }
     .page-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
@@ -61,6 +62,7 @@
         <nav class="cmd-nav">
       <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
       <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
       <a class="cmd-tab" href="play-call.html">Play Call</a>
     </nav>
   </div>
@@ -174,12 +176,12 @@
     tbody.innerHTML=display.map(a=>{
       const done=!!(a.completedDate&&a.completedDate!=='');
       return`<tr>
-        <td style="font-family:'DM Mono',monospace;font-size:.75rem;">${a.date}</td>
-        <td class="${done?'strike':''}">${a.description}</td>
-        <td style="font-family:'DM Mono',monospace;font-size:.75rem;">${a.completedDate||'—'}</td>
-        <td class="owner-cell">${a.owner}</td>
+        <td style="font-family:'DM Mono',monospace;font-size:.75rem;">${esc(a.date)}</td>
+        <td class="${done?'strike':''}">${esc(a.description)}</td>
+        <td style="font-family:'DM Mono',monospace;font-size:.75rem;">${esc(a.completedDate||'—')}</td>
+        <td class="owner-cell">${esc(a.owner)}</td>
         <td class="${done?'status-done':'status-open'}">${done?'Done':'Open'}</td>
-        <td style="text-align:center;"><input type="checkbox" ${done?'checked':''} ${!isAdmin?'disabled':''} onchange="toggleAction('${a.id}',this.checked)" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer;"></td>
+        <td style="text-align:center;"><input type="checkbox" ${done?'checked':''} ${!isAdmin?'disabled':''} onchange="toggleAction('${safeId(a.id)}',this.checked)" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer;"></td>
       </tr>`;
     }).join('');
   }

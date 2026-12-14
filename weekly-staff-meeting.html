@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>Weekly Staff Meeting — Novus Foods 1700</title>
+<title>Weekly Staff Meeting — Novus Foods 1730</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="novus-styles.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script src="supabase-config.js"></script>
 <script src="novus-core.js"></script>
+<script src="novus-settings.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════════
    WEEKLY STAFF MEETING — Network Constellation View
@@ -1334,7 +1335,7 @@ function buildCenterCard(){
     <div class="flip-card" id="center-flipcard" style="display:none">
       <div class="flip-face face-front">
         <div class="cv-header">
-          <div class="cv-header-eyebrow">Novus Foods · Plant 1700</div>
+          <div class="cv-header-eyebrow">Novus Foods · Plant 1730</div>
           <div class="cv-header-title">Our Core Values<small>What we stand for — every shift, every day.</small></div>
           <div class="cv-flip-hint">Press F or ⟳ to see Meeting Expectations →</div>
         </div>
@@ -1725,7 +1726,7 @@ function renderTilesForSlot(si,prefix,tiles){
       const wrap=document.getElementById(`back-tiles-${si}`);
       if(i===0) wrap.innerHTML='';
       const el=document.createElement('div'); el.className='back-tile';
-      el.innerHTML=`<div class="tile-hd"><span class="tile-hd-title">${t.title||`Tile ${TILE_ALPHA[i]}`}</span></div><div class="tile-bd" id="tbd-${si}-${i}"></div>`;
+      el.innerHTML=`<div class="tile-hd"><span class="tile-hd-title">${escHtml(t.title||`Tile ${TILE_ALPHA[i]}`)}</span></div><div class="tile-bd" id="tbd-${si}-${i}"></div>`;
       wrap.appendChild(el); bd=document.getElementById(`tbd-${si}-${i}`); tileParent=el;
     }
     if(!bd) continue;
@@ -1740,7 +1741,7 @@ function renderTileContent(bd,t){
     bd.innerHTML=`<div class="notes-container" style="font-size:${fs};justify-content:${text.length<80?'center':'flex-start'};">${escHtml(text)}</div>`;
   } else if(t.type==='image'){
     const fit=t.imageScale==='cover'?'cover':'contain';
-    bd.innerHTML=`<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--surface-2);"><img src="${t.imageUrl||''}" style="max-width:100%;max-height:100%;width:100%;height:100%;object-fit:${fit};" onerror="this.parentElement.innerHTML='<span style=\\'color:var(--text-4);font-size:.68rem;\\'>Image failed</span>'"></div>`;
+    bd.innerHTML=`<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--surface-2);"><img src="${esc(safeUrl(t.imageUrl))}" style="max-width:100%;max-height:100%;width:100%;height:100%;object-fit:${fit};" onerror="this.parentElement.innerHTML='<span style=\\'color:var(--text-4);font-size:.68rem;\\'>Image failed</span>'"></div>`;
   } else if(t.type==='metric'){
     const spark=genSparkData(t.value||'seed',9); const sparkSvg=buildSparklineSVG(spark);
     const up=spark[spark.length-1]>=spark[0];
@@ -1793,7 +1794,7 @@ function buildTileForms(side,tiles){
 }
 function toggleTFields(side,i,pre){
   const y=document.getElementById(`tf-${side}-y-${i}`).value; const f=document.getElementById(`tf-${side}-f-${i}`); f.innerHTML=''; if(!pre)pre={};
-  if(y==='notes') f.innerHTML=`<textarea class="form-textarea" id="tf-${side}-n-${i}" placeholder="Notes…">${pre.notes||''}</textarea>`;
+  if(y==='notes') f.innerHTML=`<textarea class="form-textarea" id="tf-${side}-n-${i}" placeholder="Notes…">${escHtml(pre.notes||'')}</textarea>`;
   if(y==='metric') f.innerHTML=`<input class="form-input" id="tf-${side}-v-${i}" placeholder="e.g. 98%" value="${escAttr(pre.value||'')}">`;
   if(y==='image'){
     const key=`${side}-${i}`; const entry=_imgGet(key); const url=entry?.url||''; const hasImg=!!url;

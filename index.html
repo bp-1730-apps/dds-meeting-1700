@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-  <title>Novus Foods 1700 – Ops Hub</title>
+  <title>Novus Foods Operations DDS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;0,14..32,800;1,14..32,400&display=swap" rel="stylesheet">
@@ -380,7 +380,7 @@
       <div class="brand-logo-wrap">
         <img src="novus-logo.png" alt="Novus Foods">
       </div>
-      <div class="brand-location">Plant 1700</div>
+      <div class="brand-location">Plant 1730 · Buena Park, CA</div>
       <h1 class="brand-headline">Operations<br><span>Hub.</span></h1>
       <p class="brand-desc">Real-time visibility across safety, quality, production, and inventory — built for the floor, not the boardroom.</p>
 
@@ -409,7 +409,7 @@
     </div>
 
     <div class="brand-bottom">
-      <div class="brand-bottom-text">NOVUS FOODS 1700 OPS HUB &nbsp;·&nbsp; INTERNAL TOOL</div>
+      <div class="brand-bottom-text">NOVUS FOODS 1730 OPS HUB &nbsp;·&nbsp; INTERNAL TOOL</div>
       <div class="brand-rainbow-bar">
         <div style="background:#2BB5A0"></div>
         <div style="background:#DA1E75"></div>
@@ -425,7 +425,7 @@
     <div class="login-card">
       <div class="login-eyebrow">Secure Access</div>
       <div class="login-greeting">Welcome back.</div>
-      <div class="login-sub">Sign in with your Plant 1700 credentials.</div>
+      <div class="login-sub">Sign in with your Plant 1730 account.</div>
 
       <div class="error-msg" id="error-msg">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -433,10 +433,10 @@
       </div>
 
       <div class="form-input-wrap">
-        <label for="username">Username</label>
-        <input class="form-input" id="username" type="text"
+        <label for="username">Work email</label>
+        <input class="form-input" id="username" type="email"
           autocomplete="username" spellcheck="false"
-          autocapitalize="none" placeholder="e.g. amendoza"/>
+          autocapitalize="none" placeholder="name@novusfoods.com"/>
       </div>
       <div class="form-input-wrap">
         <label for="password">Password</label>
@@ -448,6 +448,16 @@
         <div class="btn-spin"></div>
         <span class="btn-text">Sign In</span>
       </button>
+      <button type="button" class="link-btn" id="btn-forgot" onclick="forgotPassword()">Forgot password?</button>
+
+      <!-- Shown when someone opens the link from a password-reset email -->
+      <div id="newpw-box" hidden>
+        <div class="form-input-wrap" style="margin-top:14px">
+          <label for="newpw">New password (at least 10 characters)</label>
+          <input class="form-input" id="newpw" type="password" autocomplete="new-password"/>
+        </div>
+        <button class="btn-login" type="button" onclick="saveNewPassword()"><span class="btn-text">Save new password</span></button>
+      </div>
 
       <div class="divider-row">
         <div class="divider-line"></div>
@@ -462,81 +472,115 @@
       </div>
 
       <div class="login-footer">
-        Plant 1700 internal tool. Authorized personnel only.<br>
-        Contact Albert Mendoza if you need access.
+        Plant 1730 internal tool. Authorized personnel only.<br>
+        Need an account or a different role? Ask a Plant 1730 admin.
       </div>
     </div>
   </div>
 
 <script src="novus-interactions.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="supabase-config.js"></script>
 <script>
-  /* Redirect if already logged in */
-  (function () {
+  /* First page after login — set in Settings (cached in this browser) */
+  function landingPage() {
     try {
-      const u = JSON.parse(sessionStorage.getItem('novus1730_user'));
-      if (u && u.plant === '1700') window.location.replace('hub.html');
+      const saved = JSON.parse(localStorage.getItem('novus_settings_plant_1730')) || {};
+      if (saved.landingPage) return saved.landingPage;
     } catch (_) {}
-  })();
-
-  const ALLOWED_USERS = {
-    // REPLACE with your own users. role: 'admin' (can edit) or 'viewer' (read-only).
-    // NOTE: this list is visible to anyone who can view the page source (and the
-    // repo is public), so passwords here are NOT secret -- use throwaway
-    // passwords only. See 00_REBUILD_GUIDE.md "Known gaps".
-    'admin.user':  { password: 'CHANGE-ME-1', plant: '1700', role: 'admin' },
-    'viewer.user': { password: 'CHANGE-ME-2', plant: '1700', role: 'viewer' }
-  };
+    return 'hub.html';
+  }
 
   const usernameEl = document.getElementById('username');
   const passwordEl = document.getElementById('password');
   const btnEl      = document.getElementById('btn-login');
   const errorEl    = document.getElementById('error-msg');
   const errorText  = document.getElementById('error-text');
+  let recovering   = !!window.__NOVUS_RECOVERY;   // opened from a password-reset email
+  if (recovering) {
+    document.getElementById('newpw-box').hidden = false;
+    document.querySelector('.login-sub').textContent = 'Choose a new password.';
+  }
 
-  document.addEventListener('keydown', e => { if (e.key === 'Enter') handleLogin(); });
+  /* Already signed in (Supabase remembers the sign-in)? Go straight in. */
+  (async function () {
+    const session = await NovusAuth.session();
+    if (session && !recovering) {
+      const r = await NovusAuth.cacheProfile(session.user);
+      if (r.user) window.location.replace(landingPage());
+    }
+  })();
+
+  /* Coming back from a password-reset email: ask for the new password */
+  NovusAuth.onChange(event => {
+    if (event === 'PASSWORD_RECOVERY') {
+      recovering = true;
+      document.getElementById('newpw-box').hidden = false;
+      document.getElementById('newpw').focus();
+    }
+  });
+
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && !recovering) handleLogin(); });
   [usernameEl, passwordEl].forEach(el => el.addEventListener('input', () => {
     errorEl.classList.remove('visible');
     el.classList.remove('err');
   }));
 
-  function showError(msg) {
+  function showError(msg, keepPassword) {
     errorText.textContent = msg;
     errorEl.classList.add('visible');
-    // Shake animation
     errorEl.style.animation = 'none';
-    requestAnimationFrame(() => {
-      errorEl.style.animation = '';
-      errorEl.style.animation = 'novus-shake 350ms cubic-bezier(0.25,1,0.5,1)';
-    });
-    passwordEl.value = '';
-    passwordEl.focus();
-    [usernameEl, passwordEl].forEach(el => el.classList.add('err'));
+    requestAnimationFrame(() => { errorEl.style.animation = 'novus-shake 350ms cubic-bezier(0.25,1,0.5,1)'; });
+    if (!keepPassword) { passwordEl.value = ''; passwordEl.focus(); }
   }
 
-  function handleLogin() {
-    const username = usernameEl.value.trim().toLowerCase();
-    const password = passwordEl.value.trim();
+  function busy(on, label) {
+    btnEl.disabled = on;
+    btnEl.classList.toggle('loading', on);
+    btnEl.querySelector('.btn-text').textContent = label || 'Sign In';
+  }
+
+  async function handleLogin() {
+    const email = usernameEl.value.trim().toLowerCase();
+    const password = passwordEl.value;
     errorEl.classList.remove('visible');
-    if (!username || !password) { showError('Please enter both username and password.'); return; }
-    const user = ALLOWED_USERS[username];
-    if (!user || user.password !== password || user.plant !== '1700') {
-      showError('Invalid Plant 1700 credentials.');
+    if (!email || !password) { showError('Please enter your email and password.', true); return; }
+    busy(true, 'Signing in…');
+    const { user, error } = await NovusAuth.signIn(email, password);
+    if (error) {
+      busy(false);
+      [usernameEl, passwordEl].forEach(el => el.classList.add('err'));
+      showError(/invalid/i.test(error.message) ? 'Wrong email or password.' : 'Could not sign in: ' + error.message);
       return;
     }
-    btnEl.disabled = true;
-    btnEl.classList.add('loading');
-    btnEl.querySelector('.btn-text').textContent = 'Signing in…';
-    try {
-      sessionStorage.setItem('novus1730_user', JSON.stringify({
-        username, plant: user.plant, role: user.role,
-        loginTime: new Date().toISOString()
-      }));
-    } catch (_) {}
-    setTimeout(() => { window.location.href = 'hub.html'; }, 400);
+    window.location.href = landingPage();
+  }
+
+  async function forgotPassword() {
+    const email = usernameEl.value.trim().toLowerCase();
+    if (!email) { showError('Type your email above first, then click "Forgot password?".', true); usernameEl.focus(); return; }
+    const { error } = await NovusAuth.sendReset(email);
+    if (error) { showError('Could not send the email: ' + error.message, true); return; }
+    errorText.textContent = 'If that email has an account, a reset link is on its way. Check your inbox.';
+    errorEl.classList.add('visible');
+  }
+
+  async function saveNewPassword() {
+    const pw = document.getElementById('newpw').value;
+    if (pw.length < 10) { showError('Use at least 10 characters.', true); return; }
+    const { error } = await NovusAuth.setPassword(pw);
+    if (error) { showError('Not saved: ' + error.message, true); return; }
+    const session = await NovusAuth.session();
+    if (session) await NovusAuth.cacheProfile(session.user);
+    history.replaceState(null, '', location.pathname);
+    window.location.href = landingPage();
   }
 </script>
 
 <style>
+  [hidden] { display: none !important; }
+  .link-btn { display: block; margin: 10px auto 0; background: none; border: 0; color: var(--text-3, #6e6e73);
+    font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
   @keyframes novus-shake {
     0%,100% { transform: translateX(0); }
     20%     { transform: translateX(-6px); }
@@ -545,6 +589,6 @@
     80%     { transform: translateX(3px); }
   }
 </style>
-<script src="novus-interactions.js" defer></script>
+
 </body>
 </html>

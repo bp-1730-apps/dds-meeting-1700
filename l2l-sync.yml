@@ -1,0 +1,63 @@
+name: Sync L2L data
+
+on:
+  schedule:
+    # Every 3 hours at :23 (scheduled runs at :00 are often delayed).
+    # Each run re-sends the last 7 days, so a skipped run is caught up later.
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+    # Run it by hand from the Actions tab. Leave both dates empty for the
+    # usual last 7 days, or fill both to load a range (e.g. 2026-09-01 / 2026-12-11).
+    inputs:
+      start_date:
+        description: 'First day to load (YYYY-MM-DD), optional'
+        required: false
+        default: ''
+      end_date:
+        description: 'Last day to load (YYYY-MM-DD), optional'
+        required: false
+        default: ''
+
+permissions:
+  contents: read      # the job only reads the repo; data goes to Supabase
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r l2l_sync_requirements.txt
+
+      - name: Write config.py from secret
+        run: |
+          cat > config.py << 'EOF'
+          COMPANY = "lakeviewfarms"
+          API_KEY = "${{ secrets.L2L_API_KEY }}"
+          SITE_NUMBER = 2
+          LINECODE_DICT = {
+              "BP-LINE1": "2A", "BP-LINE2": "PXM6", "BP-LINE3": "MP4",
+              "BP-LINE4": "PL1", "BP-LINE5": "PL2", "BP-LINE6": "2E"
+          }
+          LINE_CODES = list(LINECODE_DICT.keys())
+          CODE_RED_ID = 205
+          CODE_YELLOW_ID = 206
+          EOF
+
+      - name: Pull L2L and save to Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          START_DATE: ${{ github.event.inputs.start_date }}
+          END_DATE: ${{ github.event.inputs.end_date }}
+        run: |
+          if [ -n "$START_DATE" ] && [ -n "$END_DATE" ]; then
+            python sync_l2l_to_dashboard.py "$START_DATE" "$END_DATE"
+          else
+            python sync_l2l_to_dashboard.py
+          fi

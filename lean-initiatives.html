@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Lean Initiatives – Novus Foods Ops Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="novus-styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script src="supabase-config.js"></script>
+  <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
+  <script>
+    // ── Multi-plant config ──────────────────────────────────────────────
+    // Resolves which plant is active the same way dds-dashboard.html and
+    // hub.html do: URL ?plant=, then the last plant chosen in this
+    // browser, then plants.json's first entry. No "default plant" concept.
+    window.PLANTS_CONFIG_PROMISE = fetch('plants.json?v=' + Date.now(), { cache: 'no-cache' })
+      .then(r => r.json())
+      .catch(err => {
+        console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
+        return { plants: [{ id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730' }] };
+      });
+
+    async function resolveActivePlant(){
+      const config = await window.PLANTS_CONFIG_PROMISE;
+      const plants = config.plants || [];
+      const urlId = new URLSearchParams(location.search).get('plant');
+      let storedId = null;
+      try { storedId = localStorage.getItem('novus_active_plant'); } catch(_) {}
+      const wantId = urlId || storedId;
+      const plant = plants.find(p => p.id === wantId) || plants[0];
+      window.PLANTS_CONFIG = config;
+      window.ACTIVE_PLANT = plant;
+      try { localStorage.setItem('novus_active_plant', plant.id); } catch(_) {}
+      return plant;
+    }
+
+    function applyPlantBranding(plant){
+      document.title = 'Lean Initiatives – ' + plant.name;
+      const tag = document.getElementById('plant-tag');
+      if(tag) tag.textContent = plant.shortLabel || plant.name;
+    }
+  </script>
+    <style>
+    [hidden] { display: none !important; }
+    .li-page { max-width: 1280px; margin: 0 auto; padding: 22px 22px 60px; }
+    .li-title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .li-title-row h1 { font-size: 1.6rem; font-weight: 800; color: var(--text-1); letter-spacing: -.04em; display: flex; align-items: center; margin: 0; }
+    .plant-tag { font-size: .72rem; font-weight: 700; color: var(--green-d); background: var(--green-xll); border: 1px solid var(--green-ll); padding: 3px 10px; border-radius: 20px; margin-left: 12px; letter-spacing: 0; }
+    .li-sub { font-size: .85rem; color: var(--text-3); margin: 6px 0 18px; }
+    .li-sync { font-size: .75rem; color: var(--text-4); white-space: nowrap; padding-top: 8px; }
+    .li-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+    .li-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--ns-radius, 12px); padding: 14px 16px; }
+    .li-kpi-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+    .li-kpi-val { font-size: 1.7rem; font-weight: 800; color: var(--text-1); margin-top: 4px; }
+    .li-kpi-sub { font-size: .72rem; color: var(--text-4); margin-top: 2px; }
+    .li-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .li-filters input, .li-filters select, .li-add input, .li-add select {
+      font: inherit; font-size: .88rem; color: var(--text-1); background: var(--surface); border: 1px solid var(--border-2);
+      border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+    .li-filters > * { width: auto; flex: 0 0 auto; }
+    .li-filters input[type=search] { flex: 1 1 240px; min-width: 200px; }
+    .li-btn { min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text-1);
+      font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+    .li-btn-primary { background: var(--green); border-color: var(--green); color: #fff; }
+    .li-add { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr; gap: 8px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--ns-radius, 12px); padding: 12px; margin-bottom: 12px; }
+    .li-add #a-notes { grid-column: 1 / 5; }
+    .li-add-actions { grid-column: 5 / 7; display: flex; gap: 8px; justify-content: flex-end; }
+    .li-table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--ns-radius, 12px); overflow-x: auto; }
+    .li-table { width: 100%; border-collapse: collapse; font-size: .86rem; color: var(--text-2); }
+    .li-table th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); padding: 10px 12px;
+      border-bottom: 1px solid var(--border-2); background: var(--surface-2); white-space: nowrap; }
+    .li-table th small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+    .li-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .li-table .num { text-align: right; white-space: nowrap; }
+    .li-title { font-weight: 700; color: var(--text-1); min-width: 220px; }
+    .li-notes { font-weight: 400; font-size: .78rem; color: var(--text-3); margin-top: 3px; }
+    .li-muted { color: var(--text-3); }
+    .li-actual { width: 80px; font: inherit; font-size: .85rem; padding: 4px 6px; border: 1px solid var(--border-2); border-radius: 6px; background: var(--surface-2); color: var(--text-1); text-align: right; }
+    .li-status, .li-pill { font: inherit; font-size: .78rem; font-weight: 700; border-radius: 20px; padding: 4px 10px; border: 1px solid transparent; }
+    .li-s-proposed    { background: #fef3c7; color: #78350f; }
+    .li-s-in-progress { background: #dbeafe; color: #1e3a8a; }
+    .li-s-completed   { background: #dcfce7; color: #14532d; }
+    .li-s-rejected    { background: #f1f5f9; color: #475569; }
+    .li-del { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text-3); cursor: pointer; }
+    .li-del:hover { color: var(--red); border-color: var(--red); }
+    .li-empty { text-align: center; color: var(--text-3); padding: 28px; margin: 0; }
+    @media (max-width: 900px) {
+      .li-page { padding: 14px 12px 40px; }
+      .li-kpis { grid-template-columns: repeat(2, 1fr); }
+      .li-add { grid-template-columns: 1fr 1fr; }
+      .li-add #a-title, .li-add #a-notes, .li-add-actions { grid-column: 1 / 3; }
+    }
+  </style>
+</head>
+<body>
+<!-- ══ COMMAND CENTER HEADER ══════════════════════════════════════════════ -->
+<header class="cmd-header">
+  <div class="cmd-left">
+    <a href="hub.html" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--text-3);font-size:.8rem;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);transition:background .1s,color .1s;" onmouseenter="this.style.background='var(--surface-3)';this.style.color='var(--text-1)'" onmouseleave="this.style.background='var(--surface)';this.style.color='var(--text-3)'">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+    Hub
+    </a>
+    <a href="dds-announcements.html">
+      <img src="novus-logo.png" alt="Novus Foods" class="cmd-logo">
+    </a>
+    <div class="cmd-divider"></div>
+        <nav class="cmd-nav">
+      <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
+      <a class="cmd-tab" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
+      <a class="cmd-tab" href="play-call.html">Play Call</a>
+    </nav>
+  </div>
+  <div class="cmd-right">
+    <!-- ··· More menu -->
+    <div class="cmd-more-wrap" id="more-wrap">
+      <button class="btn-cmd-icon" id="btn-more" onclick="toggleMore(event)" title="More options">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+      </button>
+      <div class="more-dropdown hidden" id="more-dropdown">
+        <div class="sd-group-label">Quick Access</div>
+        <button class="sd-item" onclick="NovusCore.showNeedsAction();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Needs Action
+        </button>
+        <button class="sd-item" onclick="NovusCore.showRules();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Rules of Engagement
+        </button>
+        <button class="sd-item" onclick="NovusCore.showCoreValues();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Core Values
+        </button>
+        <button class="sd-item" onclick="NovusCore.showHelp();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Help & FAQ
+        </button>
+        <button class="sd-item" onclick="NovusCore.showMaintenance();closeMore()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          Maintenance
+        </button>
+        <div class="sd-divider"></div>
+        <div class="sd-group-label">Session</div>
+        <button class="sd-item sd-item-danger" onclick="NovusCore.logout()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="li-page">
+  <div class="li-title-row">
+    <div>
+      <h1>Lean Initiatives <span class="plant-tag" id="plant-tag"></span></h1>
+      <p class="li-sub">Every improvement idea from the Weekly Staff Meeting, across all departments.</p>
+    </div>
+    <span class="li-sync" id="li-sync">Loading…</span>
+  </div>
+
+  <!-- Totals for the rows currently shown -->
+  <div class="li-kpis">
+    <div class="li-kpi"><div class="li-kpi-label">Initiatives</div><div class="li-kpi-val" id="k-count">—</div><div class="li-kpi-sub" id="k-split"></div></div>
+    <div class="li-kpi"><div class="li-kpi-label">Hours saved — estimated</div><div class="li-kpi-val" id="k-est-h">—</div><div class="li-kpi-sub">open + completed</div></div>
+    <div class="li-kpi"><div class="li-kpi-label">Hours saved — actual</div><div class="li-kpi-val" id="k-act-h">—</div><div class="li-kpi-sub">completed only</div></div>
+    <div class="li-kpi"><div class="li-kpi-label">Material savings — estimated</div><div class="li-kpi-val" id="k-est-m">—</div><div class="li-kpi-sub">open + completed</div></div>
+    <div class="li-kpi"><div class="li-kpi-label">Material savings — actual</div><div class="li-kpi-val" id="k-act-m">—</div><div class="li-kpi-sub">completed only</div></div>
+  </div>
+
+  <!-- Filters -->
+  <div class="li-filters">
+    <input type="search" id="f-search" placeholder="Search title, owner or notes">
+    <select id="f-dept"><option value="">All departments</option></select>
+    <select id="f-status"><option value="">All statuses</option></select>
+    <select id="f-cat"><option value="">All categories</option></select>
+    <button class="li-btn li-btn-primary" id="btn-add" type="button" hidden onclick="toggleAdd()">+ New initiative</button>
+  </div>
+
+  <!-- Add form (admins) -->
+  <form class="li-add" id="li-add" hidden onsubmit="addInitiative(event)">
+    <input id="a-title" placeholder="What's the improvement?" required maxlength="160">
+    <select id="a-dept" required></select>
+    <input id="a-owner" placeholder="Owner" required maxlength="60" list="ns-people">
+    <select id="a-cat"></select>
+    <input id="a-hours" type="number" min="0" step="0.5" placeholder="Est. hours saved">
+    <input id="a-money" type="number" min="0" step="1" placeholder="Est. material $ saved">
+    <input id="a-notes" placeholder="Notes (optional)" maxlength="400">
+    <div class="li-add-actions">
+      <button class="li-btn" type="button" onclick="toggleAdd()">Cancel</button>
+      <button class="li-btn li-btn-primary" type="submit">Add</button>
+    </div>
+  </form>
+
+  <div class="li-table-wrap">
+    <table class="li-table">
+      <thead>
+        <tr>
+          <th>Initiative</th><th>Department</th><th>Owner</th><th>Category</th><th>Status</th>
+          <th class="num">Hours saved<br><small>est. / actual</small></th>
+          <th class="num">Material $<br><small>est. / actual</small></th>
+          <th>Flagged</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="li-rows"></tbody>
+    </table>
+    <p class="li-empty" id="li-empty" hidden>No initiatives match these filters.</p>
+  </div>
+</main>
+
+<script>
+// Same lists the Weekly Staff Meeting uses
+const DEPARTMENTS = ['SAP','Production','Finance','QA','Shipping','Receiving','Sanitation','Engineering',
+                     'Maintenance','HR','Continuous Improvement','Inventory Control'];
+const CATEGORIES  = ['Process','Waste Reduction','Energy','Labor','Materials'];
+const STATUSES    = ['Proposed','In Progress','Completed','Rejected'];
+
+let all = [];
+let isAdmin = false;
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;   // text only, never HTML
+  return e;
+}
+function num(v) { const n = Number(v); return isNaN(n) ? 0 : n; }
+function fmtH(n) { return n ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' h' : '—'; }
+function fmt$(n) { return n ? '$' + Math.round(n).toLocaleString('en-US') : '—'; }
+function fillSelect(sel, values) { values.forEach(v => sel.appendChild(new Option(v, v))); }
+function setSync(text) { document.getElementById('li-sync').textContent = text; }
+
+// ── Load ──────────────────────────────────────────────────────────────────
+async function load() {
+  setSync('Syncing…');
+  const { data, error } = await NovusDB.leanInitiatives.getAll();
+  if (error) { setSync('Could not load'); NovusCore.Toast.error('Could not load initiatives: ' + error.message); return; }
+  all = data || [];
+  render();
+  setSync('Synced ' + new Date().toLocaleTimeString());
+}
+
+// ── Draw ──────────────────────────────────────────────────────────────────
+function filtered() {
+  const q = document.getElementById('f-search').value.trim().toLowerCase();
+  const dept = document.getElementById('f-dept').value;
+  const status = document.getElementById('f-status').value;
+  const cat = document.getElementById('f-cat').value;
+  return all.filter(i =>
+    (!dept || i.dept === dept) &&
+    (!status || i.status === status) &&
+    (!cat || i.category === cat) &&
+    (!q || [i.title, i.owner, i.notes].join(' ').toLowerCase().includes(q)));
+}
+
+function render() {
+  const rows = filtered();
+  const body = document.getElementById('li-rows');
+  body.innerHTML = '';
+  rows.forEach(i => body.appendChild(rowFor(i)));
+  document.getElementById('li-empty').hidden = rows.length > 0;
+
+  // Totals. "Estimated" leaves out rejected ideas; "actual" counts completed only.
+  const live = rows.filter(i => i.status !== 'Rejected');
+  const done = rows.filter(i => i.status === 'Completed');
+  document.getElementById('k-count').textContent = rows.length;
+  document.getElementById('k-split').textContent = STATUSES.map(s => rows.filter(i => i.status === s).length + ' ' + s.toLowerCase()).join(' · ');
+  document.getElementById('k-est-h').textContent = fmtH(live.reduce((t, i) => t + num(i.est_hours_saved), 0));
+  document.getElementById('k-act-h').textContent = fmtH(done.reduce((t, i) => t + num(i.actual_hours_saved), 0));
+  document.getElementById('k-est-m').textContent = fmt$(live.reduce((t, i) => t + num(i.est_material_savings), 0));
+  document.getElementById('k-act-m').textContent = fmt$(done.reduce((t, i) => t + num(i.actual_material_savings), 0));
+}
+
+function rowFor(i) {
+  const tr = el('tr');
+  const title = el('td', 'li-title');
+  title.appendChild(el('div', null, i.title));
+  if (i.notes) title.appendChild(el('div', 'li-notes', i.notes));
+  tr.appendChild(title);
+  tr.appendChild(el('td', null, i.dept));
+  tr.appendChild(el('td', null, i.owner));
+  tr.appendChild(el('td', null, i.category));
+
+  // Status: a dropdown for admins, a label for viewers
+  const st = el('td');
+  if (isAdmin) {
+    const sel = el('select', 'li-status li-s-' + slug(i.status));
+    fillSelect(sel, STATUSES);
+    sel.value = i.status;
+    sel.onchange = () => changeStatus(i, sel.value);
+    st.appendChild(sel);
+  } else {
+    st.appendChild(el('span', 'li-pill li-s-' + slug(i.status), i.status));
+  }
+  tr.appendChild(st);
+
+  tr.appendChild(pairCell(i, 'est_hours_saved', 'actual_hours_saved', fmtH));
+  tr.appendChild(pairCell(i, 'est_material_savings', 'actual_material_savings', fmt$));
+  tr.appendChild(el('td', 'li-muted', i.week_flagged || (i.created_at ? new Date(i.created_at).toLocaleDateString() : '')));
+
+  const act = el('td');
+  if (isAdmin) {
+    const del = el('button', 'li-del', '✕');
+    del.title = 'Delete';
+    del.onclick = () => removeInitiative(i);
+    act.appendChild(del);
+  }
+  tr.appendChild(act);
+  return tr;
+}
+
+// "est / actual" cell. Admins can type the actual number once it's known.
+function pairCell(i, estKey, actKey, fmt) {
+  const td = el('td', 'num');
+  td.appendChild(el('span', 'li-muted', fmt(num(i[estKey])) + ' / '));
+  if (isAdmin) {
+    const input = el('input', 'li-actual');
+    input.type = 'number'; input.min = '0'; input.step = 'any';
+    input.value = num(i[actKey]) || '';
+    input.placeholder = 'actual';
+    input.onchange = async () => {
+      const value = Math.max(0, num(input.value));
+      const { error } = await NovusDB.leanInitiatives.update(i.id, { [actKey]: value });
+      if (error) return NovusCore.Toast.error('Not saved: ' + error.message);
+      i[actKey] = value; render();
+    };
+    td.appendChild(input);
+  } else {
+    td.appendChild(el('b', null, fmt(num(i[actKey]))));
+  }
+  return td;
+}
+
+function slug(s) { return String(s || '').toLowerCase().replace(/\s+/g, '-'); }
+
+// ── Changes (admins) ──────────────────────────────────────────────────────
+async function changeStatus(i, status) {
+  const completed = status === 'Completed' ? new Date().toISOString().slice(0, 10) : '';
+  const { error } = await NovusDB.leanInitiatives.updateStatus(i.id, status, completed);
+  if (error) { NovusCore.Toast.error('Not saved: ' + error.message); return load(); }
+  i.status = status; i.completed_date = completed;
+  render();
+  NovusCore.Toast.success('Status set to ' + status);
+}
+
+async function removeInitiative(i) {
+  if (!confirm('Delete "' + i.title + '" for everyone?')) return;
+  const { error } = await NovusDB.leanInitiatives.delete(i.id);
+  if (error) return NovusCore.Toast.error('Not deleted: ' + error.message);
+  all = all.filter(x => x.id !== i.id);
+  render();
+}
+
+function toggleAdd() {
+  const f = document.getElementById('li-add');
+  f.hidden = !f.hidden;
+  if (!f.hidden) document.getElementById('a-title').focus();
+}
+
+async function addInitiative(evt) {
+  evt.preventDefault();
+  const v = id => document.getElementById(id).value.trim();
+  const item = {
+    id: Date.now().toString(),
+    dept: v('a-dept'), title: v('a-title'), owner: v('a-owner'), category: v('a-cat'),
+    status: 'Proposed',
+    est_hours_saved: Math.max(0, num(v('a-hours'))),
+    est_material_savings: Math.max(0, num(v('a-money'))),
+    notes: v('a-notes'),
+    week_flagged: new Date().toISOString().slice(0, 10),
+  };
+  const { error } = await NovusDB.leanInitiatives.add(item);
+  if (error) return NovusCore.Toast.error('Not added: ' + error.message);
+  evt.target.reset();
+  toggleAdd();
+  NovusCore.Toast.success('Initiative added');
+  load();
+}
+
+// ── Start ─────────────────────────────────────────────────────────────────
+(async function start() {
+  NovusCore.requireAuth();
+  const plant = await resolveActivePlant();
+  applyPlantBranding(plant);
+  isAdmin = NovusCore.isAdmin();
+  document.getElementById('btn-add').hidden = !isAdmin;
+
+  fillSelect(document.getElementById('f-dept'), DEPARTMENTS);
+  fillSelect(document.getElementById('f-status'), STATUSES);
+  fillSelect(document.getElementById('f-cat'), CATEGORIES);
+  fillSelect(document.getElementById('a-dept'), DEPARTMENTS);
+  fillSelect(document.getElementById('a-cat'), CATEGORIES);
+  ['f-search', 'f-dept', 'f-status', 'f-cat'].forEach(id =>
+    document.getElementById(id).addEventListener('input', render));
+
+  await load();
+  NovusDB.leanInitiatives.subscribe(() => load());   // live updates from other screens
+})();
+</script>
+</body>
+</html>

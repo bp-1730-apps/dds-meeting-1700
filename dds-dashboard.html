@@ -5,29 +5,15 @@
   <title>DDS Dashboard – Novus Foods Ops Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap"></noscript>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&family=Permanent+Marker&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="novus-styles.css">
-  <!-- Deferred (run in order, after the page is parsed, before DOMContentLoaded) so they
-       never block first paint. sharepoint-config.js was removed: nothing on this page
-       uses NovusSP any more and it pulled in the MSAL login library on every visit. -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-  <script defer src="supabase-config.js"></script>
-  <script defer src="novus-core.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script src="supabase-config.js"></script>
+  <script src="novus-core.js"></script>
+  <script src="novus-settings.js"></script>
   <script>
     window.__libs={chartjs:false};
-    window.__afterDeferred=fn=>{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fn);else fn();};
-    // Starts the dashboard exactly ONCE, and only when Chart.js and the page itself
-    // (including the deferred scripts) are both ready. It used to run once per library
-    // onload plus once on DOMContentLoaded -- up to three full loads, renders and
-    // data fetches per visit.
-    function _checkLibsReady(){
-      if(window.__libsStarted||!window.__libs.chartjs||!window.__domReady||!window.__libsCallback)return;
-      window.__libsStarted=true;window.__libsCallback();
-    }
-    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{window.__domReady=true;_checkLibsReady();});
-    else window.__domReady=true;
+    function _checkLibsReady(){if(window.__libs.chartjs&&window.__libsCallback)window.__libsCallback();}
   </script>
   <script>
     // ── Multi-plant config ──────────────────────────────────────────────
@@ -43,9 +29,10 @@
         console.error('Could not load plants.json -- falling back to a single built-in plant:', err);
         return {
           plants: [{
-            id: '1700', name: 'Novus Foods Plant 1700', shortLabel: 'Plant 1700',
-            dataUrl: 'dashboard-data.json',
-            lines: []
+            id: '1730', name: 'Novus Foods Plant 1730', shortLabel: 'Plant 1730',
+            dataUrl: 'https://albertstevenmendoza-byte.github.io/Novus-Foods-1730/dashboard-data.json',
+            l2lDataUrl: 'https://albertstevenmendoza-byte.github.io/Novus-Foods-1730/l2l-data.json',
+            lines: ['2A','PL1','MP4','PXM6','PL2','2E']
           }]
         };
       });
@@ -78,29 +65,12 @@
       document.title = 'DDS Dashboard – ' + plant.name;
       const label = document.querySelector('.psb-plant-label');
       if(label) label.textContent = plant.shortLabel || plant.name;
-      if(typeof buildPlantTabs==='function') buildPlantTabs(plant);
     }
-
-    // Start downloading the dashboard data NOW, in parallel with the CDN scripts, instead of
-    // waiting until Chart.js has loaded. fetchFromSharePoint() picks this up on the first
-    // load only (one-shot); the Refresh button and auto-refresh always fetch fresh.
-    window.__earlyData = window.PLANTS_CONFIG_PROMISE.then(async () => {
-      const plant = await resolveActivePlant();
-      const r = await fetch(plant.dataUrl + '?v=' + Date.now(), { cache: 'no-cache' });
-      return r.ok ? { plantId: plant.id, json: await r.json() } : null;
-    }).catch(() => null);
   </script>
-  <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.js" onload="window.__libs.chartjs=true;_checkLibsReady()"></script>
-  <!-- xlsx.full.min.js (~900 KB) is only needed for the manual "Upload XLSX" button; see ensureXLSX() -->
-  <script async src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js" onload="if(window.__dashRendered&&window.initDraggable)initDraggable()"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/chart.js" onload="window.__libs.chartjs=true;_checkLibsReady()"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" onload="window.__libs.xlsx=true;_checkLibsReady()"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
   <style>
-    /* ── Plant tabs (plants that share a tabGroup in plants.json) ── */
-    .plant-tabs { display:flex; gap:6px; align-items:flex-end; padding:10px 22px 0; background:var(--surface-2); border-bottom:1px solid var(--border); }
-    .plant-tabs[hidden] { display:none; }
-    .pt-tab { padding:8px 18px; border:1px solid var(--border); border-bottom:none; border-radius:8px 8px 0 0; font-size:.82rem; font-weight:700; letter-spacing:.02em; color:var(--text-2); background:rgba(0,0,0,.035); text-decoration:none; position:relative; top:1px; }
-    .pt-tab:hover { background:rgba(0,0,0,.07); }
-    .pt-tab.active { background:var(--surface); color:var(--text); border-bottom:1px solid var(--surface); box-shadow:0 -2px 0 var(--green, #16a34a) inset; }
-    @media (max-width:700px){ .plant-tabs { padding:8px 16px 0; } .pt-tab { padding:7px 12px; } }
     /* ── Level 1 DDS Highlights ── */
     .highlights-grid {
       display: grid;
@@ -282,6 +252,31 @@
     .pill-no  { background:rgba(220,38,38,.08); color:var(--red-l); }
     .pill-label { opacity:.55; font-size:.56rem; }
 
+    /* Startup actions: clickable STARTUP pill + small popover */
+    .sa-pill { cursor:pointer; transition:filter .12s; }
+    .sa-pill:hover { filter:brightness(.96); }
+    .sa-pill:focus-visible { outline:2px solid rgba(59,130,246,.5); outline-offset:1px; }
+    .sa-warn { margin-left:5px; font-size:.62rem; color:var(--amber); opacity:1; }
+    #sa-pop { position:fixed; z-index:9000; width:290px; max-height:70vh; overflow:auto; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:0 8px 24px rgba(0,0,0,.14); display:none; font-size:.76rem; }
+    #sa-pop.sa-open { display:block; }
+    .sa-head { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid var(--border); font-weight:700; font-size:.72rem; color:var(--text-1); }
+    .sa-x { background:none; border:0; cursor:pointer; color:var(--text-3); font-size:1rem; line-height:1; padding:0 2px; }
+    .sa-body { padding:6px 12px 10px; }
+    .sa-empty { color:var(--text-4); padding:8px 0; }
+    .sa-item { display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px solid var(--border); }
+    .sa-item:last-child { border-bottom:0; }
+    .sa-item input[type=checkbox] { margin-top:2px; }
+    .sa-txt { flex:1; color:var(--text-1); word-break:break-word; }
+    .sa-meta { display:block; color:var(--text-4); font-size:.64rem; margin-top:1px; }
+    .sa-done .sa-txt { color:var(--text-4); text-decoration:line-through; }
+    .sa-rm { background:none; border:0; cursor:pointer; color:var(--text-4); font-size:.9rem; line-height:1; }
+    .sa-rm:hover { color:var(--red-l); }
+    .sa-toggle { background:none; border:0; cursor:pointer; color:var(--text-3); font-size:.68rem; padding:6px 0 0; }
+    .sa-add { display:flex; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); flex-wrap:wrap; }
+    .sa-add input { flex:1 1 100%; border:1px solid var(--border); border-radius:4px; padding:5px 7px; font:inherit; }
+    .sa-add input.sa-owner { flex:1 1 60%; }
+    .sa-add button { border:1px solid var(--border); background:var(--surface-2,#f5f5f7); border-radius:4px; padding:5px 10px; font:inherit; font-weight:700; cursor:pointer; }
+
     /* Resizer handle */
     .resizer { position:absolute; right:0; bottom:0; width:18px; height:18px; cursor:nwse-resize; clip-path:polygon(100% 0,100% 100%,0 100%); background:linear-gradient(135deg,var(--border2),var(--green)); opacity:0; transition:opacity .2s; border-radius:0 0 var(--radius) 0; }
     .panel:hover .resizer { opacity:.4; }
@@ -346,6 +341,7 @@
     <nav class="cmd-nav">
       <a class="cmd-tab" href="dds-announcements.html">Announcements</a>
       <a class="cmd-tab active" href="dds-dashboard.html">Dashboard</a>
+      <a class="cmd-tab" href="weekly-kpis.html">Weekly KPIs</a>
       <a class="cmd-tab" href="play-call.html">Play Call</a>
     </nav>
   </div>
@@ -448,7 +444,6 @@
 </header>
 
 <!-- ══ PLANT STATUS BAR ═══════════════════════════════════════════════════ -->
-<div class="plant-tabs" id="plant-tabs" hidden></div>
 <div class="plant-status-bar" id="plant-status-bar" data-status="loading">
   <div class="psb-inner">
     <div class="psb-left">
@@ -496,6 +491,13 @@
           <div class="metric-box"><div class="metric-label">Days Without Incident</div><div class="metric-value" id="days-incident" contenteditable="true" oninput="saveManual(this.id)">—</div></div>
           <div class="metric-box"><div class="metric-label">Near Misses</div><div class="metric-value" id="near-misses" contenteditable="true" oninput="saveManual(this.id)">—</div></div>
           <div class="metric-box"><div class="metric-label">Safety Audits</div><div class="metric-value" id="safety-audits" contenteditable="true" oninput="saveManual(this.id)">—</div></div>
+        </div>
+        <div class="nm-breakdown" id="nm-breakdown">
+          <div class="nm-title">Near Misses by Department <span class="nm-range" id="nm-range"></span></div>
+          <table class="nm-table">
+            <thead><tr><th>Department</th><th>Open</th><th>Closed</th></tr></thead>
+            <tbody id="nm-tbody"><tr><td colspan="3" class="nm-empty">—</td></tr></tbody>
+          </table>
         </div>
       </div>
       <div class="resizer"></div>
@@ -707,127 +709,6 @@ function toDS(d){if(!d||isNaN(d.getTime()))return null;return`${d.getUTCFullYear
 function yesterdayStr(){const t=new Date();t.setDate(t.getDate()-1);return`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())}`;}
 function parseDate(val){if(val==null||val==='')return null;const n=Number(val);if(!isNaN(n)&&val!=='')return new Date((n-25569)*86400*1000);const d=new Date(val);return isNaN(d.getTime())?null:new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));}
 function valByKey(row,field){if(!row)return null;const key=Object.keys(row).find(k=>k.trim().toLowerCase()===field.toLowerCase()||k.trim().toLowerCase().replace(/\s/g,'')===field.toLowerCase().replace(/\s/g,''));const v=row[key??field];if(v===''||v==null||String(v).includes('#')||v==='DNR')return null;return v;}
-// ── Raw L2L Production rows ────────────────────────────────────────────────
-// A plant whose workbook pulls L2L straight in (no reshaping) publishes
-// Production rows with L2L's own column names: date, line,
-// overall_equipment_effectiveness, downtime_minutes, nonproduction_minutes
-// plus ~40 others the dashboard never reads. This maps those onto the names
-// the dashboard reads (Date, Line, OEE, Downtime), drops the unused columns,
-// and -- only when it actually converted raw rows (default 90 days) or
-// plants.json sets "maxDays" for the plant -- keeps just the last N days,
-// counted back from the sheet's own latest date. Rows already using
-// Date/Line/OEE/Downtime pass through untouched (trimmed only if maxDays is set).
-// Downtime = downtime_minutes minus nonproduction_minutes (never below 0).
-function normalizeProductionRows(rows, maxDays){
-  if(!Array.isArray(rows)) return {rows:[], converted:false};
-  const num=v=>{if(v==null||v==='')return null;const n=Number(v);return isNaN(n)?null:n;};
-  let converted=false;
-  let out=rows.map(r=>{
-    if(!r||typeof r!=='object') return r;
-    const l2l=('line_id' in r)||('overall_equipment_effectiveness' in r);
-    const lowerOnly=('date' in r)&&!('Date' in r);
-    if(!l2l&&!lowerOnly) return r;
-    const down=num(r.downtime_minutes), non=num(r.nonproduction_minutes)||0;
-    const mapped={
-      Date: r.Date!=null?r.Date:r.date,
-      Line: r.Line!=null?r.Line:r.line,
-      OEE: r.OEE!=null?r.OEE:num(r.overall_equipment_effectiveness),
-      Downtime: r.Downtime!=null?r.Downtime:(down==null?null:Math.max(down-non,0))
-    };
-    if(r.area!=null&&String(r.area).trim()!=='') mapped.Area=String(r.area).trim();
-    if(l2l){converted=true;return mapped;}
-    converted=true;
-    return Object.assign({},r,mapped);
-  });
-  const days=(maxDays!=null&&!isNaN(maxDays))?maxDays:(converted?90:0);
-  if(days>0){
-    const limit=new Date();limit.setDate(limit.getDate()+7);
-    let maxT=0;
-    out.forEach(r=>{const d=parseDate(r&&r.Date);if(d&&!isNaN(d.getTime())&&d<limit&&d.getTime()>maxT)maxT=d.getTime();});
-    if(maxT){
-      const cut=maxT-days*86400000;
-      out=out.filter(r=>{const d=parseDate(r&&r.Date);return !d||isNaN(d.getTime())||d.getTime()>=cut;});
-    }
-  }
-  return {rows:out, converted};
-}
-// Lines to list when plants.json gives no `lines` for the plant: every
-// distinct Line value found in the Production sheet, upper-cased (the
-// per-line lookup compares upper-case), in natural order (LINE2 before LINE10).
-function deriveLines(prod){
-  const s=new Set();
-  (prod||[]).forEach(r=>{const v=valByKey(r,'Line');if(v!=null&&String(v).trim()!=='')s.add(String(v).trim().toUpperCase());});
-  return [...s].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-}
-// ── Group the line table by area ───────────────────────────────────────────
-// L2L rows carry an `area` (e.g. "1600 North", "1600 South", "1700"). The
-// normaliser keeps it as `Area`; these helpers turn it into table sections.
-// Plants whose data has no area (or only one) get the flat table as before.
-function lineAreaMap(prod){
-  const m={};
-  (prod||[]).forEach(r=>{
-    const a=valByKey(r,'Area'),l=valByKey(r,'Line');
-    if(a!=null&&String(a).trim()!==''&&l!=null&&String(l).trim()!=='') m[String(l).trim().toUpperCase()]=String(a).trim();
-  });
-  return m;
-}
-function groupLinesByArea(lines,areaMap,firstArea){
-  const by={};
-  lines.forEach(l=>{const a=areaMap[String(l).trim().toUpperCase()]||'Other';(by[a]=by[a]||[]).push(l);});
-  const names=Object.keys(by);
-  if(names.filter(n=>n!=='Other').length<2) return null;
-  names.sort((a,b)=>{
-    if(a===firstArea) return -1; if(b===firstArea) return 1;
-    if(a==='Other') return 1;    if(b==='Other') return -1;
-    return a.localeCompare(b,undefined,{numeric:true});
-  });
-  return names.map(n=>({area:n,lines:by[n]}));
-}
-function escHtml(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-// ── Plant tabs / per-plant scope ───────────────────────────────────────────
-// plants.json fields used here (all optional):
-//   tabGroup  plants sharing a value get a tab strip under the header
-//   tabLabel  text on the tab ("1700 Dashboard")
-//   areas     keep only Production rows whose Area is in this list
-//   sheets    keep only these sheets from the data file (hides other plants' HR/QA/etc.)
-//   dbPrefix  prefix for this plant's rows in shared Supabase tables keyed by name
-function plantCanView(id){
-  return (window.NovusCore&&typeof NovusCore.canViewPlant==='function')?NovusCore.canViewPlant(id):true;
-}
-function buildPlantTabs(plant){
-  const el=document.getElementById('plant-tabs');if(!el)return;
-  const all=(window.PLANTS_CONFIG&&PLANTS_CONFIG.plants)||[];
-  const grp=plant.tabGroup?all.filter(p=>p.tabGroup===plant.tabGroup&&plantCanView(p.id)):[];
-  if(grp.length<2){el.hidden=true;el.innerHTML='';return;}
-  el.hidden=false;
-  el.innerHTML=grp.map(p=>`<a class="pt-tab${p.id===plant.id?' active':''}" href="?plant=${encodeURIComponent(p.id)}" onclick="switchPlantTab(event,'${escHtml(p.id)}')">${escHtml(p.tabLabel||p.shortLabel||p.name)}</a>`).join('');
-}
-function switchPlantTab(e,id){
-  e.preventDefault();
-  try{localStorage.setItem('novus_active_plant',id);}catch(_){}
-  location.href=location.pathname+'?plant='+encodeURIComponent(id);
-}
-function applyPlantScope(plant){
-  if(Array.isArray(plant.sheets)&&plant.sheets.length){
-    const keep=new Set(plant.sheets.map(s=>String(s).toLowerCase()));
-    Object.keys(_dashData).forEach(k=>{if(!keep.has(k.toLowerCase()))delete _dashData[k];});
-  }
-  if(Array.isArray(plant.areas)&&plant.areas.length&&Array.isArray(_dashData['Production'])){
-    const want=new Set(plant.areas.map(a=>String(a).trim().toLowerCase()));
-    const rows=_dashData['Production'];
-    const hasArea=rows.some(r=>{const a=valByKey(r,'Area');return a!=null&&String(a).trim()!=='';});
-    if(hasArea) _dashData['Production']=rows.filter(r=>{const a=valByKey(r,'Area');return a!=null&&want.has(String(a).trim().toLowerCase());});
-  }
-}
-// Level 1 highlights live in one shared table keyed by department; a plant with a
-// dbPrefix stores its rows as "<prefix><dept>" so plants sharing the table stay separate.
-function hlPrefixes(){return((window.PLANTS_CONFIG&&PLANTS_CONFIG.plants)||[]).map(p=>p.dbPrefix).filter(Boolean);}
-function hlDbKey(dept){return((window.ACTIVE_PLANT&&window.ACTIVE_PLANT.dbPrefix)||'')+dept;}
-function hlFromDb(raw){
-  const mine=(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.dbPrefix)||'';
-  if(mine) return raw.startsWith(mine)?raw.slice(mine.length):null;
-  return hlPrefixes().some(p=>raw.startsWith(p))?null:raw;
-}
 function getLatestDate(data,reqField=null){let max=0;const limit=new Date();limit.setDate(limit.getDate()+7);data.forEach(row=>{const d=parseDate(row.Date);if(!d||isNaN(d.getTime())||d>=limit)return;if(reqField&&(valByKey(row,reqField)==null||valByKey(row,reqField)===''))return;if(d.getTime()>max)max=d.getTime();});if(!max)return null;const obj=new Date(max);return{str:toDS(obj),obj};}
 function setDateEl(id,result){const el=document.getElementById(id);if(!el)return null;if(!result){el.textContent='No Data';el.classList.add('stale');return null;}if(!GLOBAL_MAX_DATE||result.str>GLOBAL_MAX_DATE)GLOBAL_MAX_DATE=result.str;const d=new Date(result.obj.getUTCFullYear(),result.obj.getUTCMonth(),result.obj.getUTCDate());el.textContent=`Data: ${d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;return result.str;}
 function checkStale(id,ds){if(!GLOBAL_MAX_DATE||!ds)return;const el=document.getElementById(id);if(!el)return;if(ds<GLOBAL_MAX_DATE){const mD=new Date(GLOBAL_MAX_DATE),sD=new Date(ds),diff=Math.ceil(Math.abs(mD-sD)/864e5);if(mD.getUTCDay()===1&&sD.getUTCDay()===5&&diff<=3)return;el.classList.add('stale');el.textContent+=' ⚠';}else el.classList.remove('stale');}
@@ -860,7 +741,7 @@ function getProdMetrics(prod,apiDs,paDs,line){
     const cilVal=valByKey(r,'CIL');if(cilVal!=null){cilSeen=true;if(yn(cilVal)==='No')cil='No';}
   });
 
-  return{oee:oc?os/oc:null,att:ac?as/ac:null,dt:dtSeen?dt:null,startup:suSeen?su:'—',cil:cilSeen?cil:'—',hasRow:apiRows.length>0};
+  return{oee:oc?os/oc:null,att:ac?as/ac:null,dt:dtSeen?dt:null,startup:suSeen?su:'—',cil:cilSeen?cil:'—'};
 }
 
 function getAggProd(prod,maxPts=30,limitDs){
@@ -890,6 +771,49 @@ function regression(y){const n=y.length;if(n<2)return y;let sx=0,sy=0,sxy=0,sx2=
 // [migrated above]
 
 // [migrated above]
+
+// Near misses by department for the Safety panel: how many were Opened and
+// how many Closed in the LAST 30 DAYS (today and the 29 days before it --
+// "today" is the browser's real date, so the window moves on its own).
+// Each department adds two columns to its own sheet, "Near Miss Open" and
+// "Near Miss Closed", with that day's count; every row inside the window is
+// added up (so several rows on one date, e.g. Production lines, also add).
+// A column with nothing entered in the window shows "—" (not reported),
+// never 0. A department may combine sheets (Office = Finance + HR | Training).
+const NM_FIELDS={
+  open:  ['Near Miss Open','Near Misses Open','Open Near Misses','Open Near Miss'],
+  closed:['Near Miss Closed','Near Misses Closed','Closed Near Misses','Closed Near Miss']
+};
+const NM_WINDOW_DAYS=30;
+function renderNearMissBreakdown(depts){
+  const tb=document.getElementById('nm-tbody');if(!tb)return;
+  const t=new Date();
+  const endDS=`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())}`;
+  const st=new Date(t.getFullYear(),t.getMonth(),t.getDate()-(NM_WINDOW_DAYS-1));
+  const startDS=`${st.getFullYear()}-${p2(st.getMonth()+1)}-${p2(st.getDate())}`;
+  const fmtD=ds=>new Date(ds+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+  const rangeTxt=fmtD(startDS)+' – '+fmtD(endDS);
+  const winSum=(rows,names)=>{
+    let n=0,found=false;
+    rows.forEach(r=>{
+      const ds=toDS(parseDate(r.Date));if(!ds||ds<startDS||ds>endDS)return;
+      for(const f of names){const v=valByKey(r,f);if(v!=null&&v!==''&&!isNaN(Number(v))){n+=Number(v);found=true;break;}}
+    });
+    return found?n:null;
+  };
+  const merge=(srcs,names)=>{let n=0,found=false;srcs.forEach(r=>{const v=winSum(r,names);if(v!=null){n+=v;found=true;}});return found?n:null;};
+  const cell=(v,hot)=>v==null?'<span class="nm-na">—</span>':(hot&&v>0?'<b class="nm-hot">'+v+'</b>':String(v));
+  const ttl=document.getElementById('nm-range');if(ttl)ttl.textContent='Last 30 days · '+rangeTxt;
+  let sumO=0,sumC=0,anyO=false,anyC=false,html='';
+  depts.forEach(([name,rows])=>{
+    const srcs=Array.isArray(rows[0])?rows:[rows];
+    const o=merge(srcs,NM_FIELDS.open),c=merge(srcs,NM_FIELDS.closed);
+    if(o!=null){sumO+=o;anyO=true;}if(c!=null){sumC+=c;anyC=true;}
+    html+='<tr><td>'+name+'</td><td>'+cell(o,true)+'</td><td>'+cell(c,false)+'</td></tr>';
+  });
+  html+='<tr class="nm-total"><td>Total</td><td>'+cell(anyO?sumO:null,true)+'</td><td>'+cell(anyC?sumC:null,false)+'</td></tr>';
+  tb.innerHTML=html;
+}
 
 function renderDashboard(){
   if(!workbook)return;
@@ -929,6 +853,7 @@ function renderDashboard(){
   [['date-safety',dHR],['date-quality',dQA],['date-costs',dFin],['date-hr',dHR],['date-sap',dSAP],['date-warehouse',dWH],['date-inventory',dInv]].forEach(([id,d])=>checkStale(id,d));
 
   // Safety/HR
+  renderNearMissBreakdown([['Production',prod],['QA',qa],['Maintenance',maint],['Warehouse',bpWH],['Inventory Control',inv],['SAP',sap],['Office',[fin,hr]]]);
   set('days-incident',getVal(hr,'Days Without Incident',dHR));set('near-misses',getVal(hr,'Near Miss Reports',dHR));set('safety-audits',getVal(hr,'Safety Audits',dHR));set('meal-penalties',getVal(hr,'Number of Meal Penalties',dHR));
   const trainVal=getVal(hr,'Trainings Complete',dHR)??0;set('trainings',pct(trainVal));
   const hcd=Number(getVal(hr,'Head Count - Direct',dHR)||0),hci=Number(getVal(hr,'Head Count - Indirect',dHR)||0);set('headcount',(hcd+hci)>0?hcd+hci:null);
@@ -944,25 +869,16 @@ function renderDashboard(){
   // Production tables
   function buildProdSection(lines,tbodyId,readId){
     const tbody=document.getElementById(tbodyId),grid=document.getElementById(readId);tbody.innerHTML='';grid.innerHTML='';
-    const addLine=line=>{
+    lines.forEach(line=>{
       const m=getProdMetrics(prod,apiDs,paDs,line);
       const oeeN=m.oee!=null?(Number(m.oee)<=2?Number(m.oee):Number(m.oee)/100):null;
       const cls=oeeN==null?'':oeeN<=.60?'td-red':oeeN<.65?'td-amber':'td-green';
-      const tr=document.createElement('tr');tr.innerHTML=`<td style="font-weight:700">${line}</td><td class="${cls}">${(!m.hasRow&&window.__l2lRaw)?'<span title="L2L has no record for this line on this date" style="opacity:.55;font-weight:600;font-size:.72rem">No run</span>':pct(m.oee)}</td><td>${pct(m.att,1)}</td><td>${m.dt!=null?m.dt.toFixed(0)+'m':'—'}</td>`;tbody.appendChild(tr);
-      const card=document.createElement('div');card.className='readiness-card';card.innerHTML=`<div class="readiness-line">${line}</div><div class="status-pill ${m.startup==='Yes'?'pill-yes':'pill-no'}"><span class="pill-label">STARTUP</span><span>${m.startup==='Yes'?'✓':'✗'}</span></div><div class="status-pill ${m.cil==='Yes'?'pill-yes':'pill-no'}"><span class="pill-label">CIL</span><span>${m.cil==='Yes'?'✓':'✗'}</span></div>`;grid.appendChild(card);
-    };
-    const grp=groupLinesByArea(lines,lineAreaMap(prod),(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.id)||'');
-    if(grp){
-      grp.forEach(g=>{
-        const hr=document.createElement('tr');hr.className='area-row';
-        hr.innerHTML=`<td colspan="4" style="text-align:left;font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:rgba(0,0,0,.05);padding:6px 10px">${escHtml(g.area)} <span style="opacity:.6;font-weight:600">· ${g.lines.length} line${g.lines.length===1?'':'s'}</span></td>`;tbody.appendChild(hr);
-        const lb=document.createElement('div');lb.className='col-label';lb.style.margin='6px 0 0';lb.textContent=g.area;grid.appendChild(lb);
-        g.lines.forEach(addLine);
-      });
-    } else lines.forEach(addLine);
+      const tr=document.createElement('tr');tr.innerHTML=`<td style="font-weight:700">${line}</td><td class="${cls}">${pct(m.oee)}</td><td>${pct(m.att,1)}</td><td>${m.dt!=null?m.dt.toFixed(0)+'m':'—'}</td>`;tbody.appendChild(tr);
+      const card=document.createElement('div');card.className='readiness-card';card.innerHTML=`<div class="readiness-line">${line}</div><div class="status-pill sa-pill ${m.startup==='Yes'?'pill-yes':'pill-no'}" data-line="${line}" role="button" tabindex="0" title="Startup actions"><span class="pill-label">STARTUP<span class="sa-warn" hidden>⚠</span></span><span>${m.startup==='Yes'?'✓':'✗'}</span></div><div class="status-pill ${m.cil==='Yes'?'pill-yes':'pill-no'}"><span class="pill-label">CIL</span><span>${m.cil==='Yes'?'✓':'✗'}</span></div>`;grid.appendChild(card);
+    });
+    if(typeof updateStartupBadges==='function')updateStartupBadges();
   }
-  const cfgLines=(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.lines)||[];
-  buildProdSection(cfgLines.length?cfgLines:deriveLines(prod),'tbody-lines','readiness-lines');
+  buildProdSection((window.ACTIVE_PLANT&&window.ACTIVE_PLANT.lines)||[],'tbody-lines','readiness-lines');
   // Top drivers -- Power-Automate-authored text field, always the latest PA day
   const counts={};prod.filter(r=>toDS(parseDate(r.Date))===paDs).forEach(r=>{['Mechanical Downtime Drivers','Material Downtime Drivers'].forEach(col=>{const v=r[col];if(v&&v!=='DNR'&&v!=='None'&&v!=='')String(v).split(/[;,]/).forEach(d=>{const c=d.trim();if(c.length>2)counts[c]=(counts[c]||0)+1;});});});
   const tdEl=document.getElementById('top-drivers');if(tdEl)tdEl.textContent=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,c])=>`• ${n} (${c})`).join('\n')||`No drivers reported.`;
@@ -1060,10 +976,10 @@ function updateFreshnessBadge(){
 
   const fmt=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 
-  if(hoursOld<24){
+  if(hoursOld<ns('freshHours',24)){
     badge.className='freshness-badge fresh';
     text.textContent=`Updated ${fmt(dataDate)}`;
-  } else if(hoursOld<48){
+  } else if(hoursOld<ns('staleHours',48)){
     badge.className='freshness-badge stale';
     text.textContent=`${Math.round(hoursOld)}h old — review`;
   } else {
@@ -1073,6 +989,12 @@ function updateFreshnessBadge(){
 }
 
 // ══ PLANT STATUS BAR ═════════════════════════════════════════════════════
+// Read a value from Settings (novus-settings.js), or use the fallback.
+function ns(key,fallback){
+  const v=window.NovusSettings?NovusSettings.get(key):undefined;
+  return (v===undefined||v===null||v==='')?fallback:v;
+}
+
 function updatePlantStatusBar(){
   if(!workbook)return;
 
@@ -1088,7 +1010,7 @@ function updatePlantStatusBar(){
     const rows=prod.filter(r=>toDS(parseDate(r.Date))===dProd);
     const vals=rows
       .map(r=>{const v=Number(valByKey(r,'OEE'));return isNaN(v)?null:(v<=2?v*100:v);})
-      .filter(v=>v!==null&&v>0);
+      .filter(v=>v!==null&&(v>0||ns('countZeroOeeLines',true)));
     if(vals.length) avgOEE=vals.reduce((a,b)=>a+b,0)/vals.length;
   }
 
@@ -1101,17 +1023,21 @@ function updatePlantStatusBar(){
     ? [...new Set(prod.filter(r=>toDS(parseDate(r.Date))===dProd).map(r=>valByKey(r,'Line')).filter(Boolean))]
     : [];
 
-  // ── Status logic ──
-  // Green:  OEE ≥ 65% AND Code Red = 0
-  // Amber:  OEE ≥ 55% OR Code Red = 1
-  // Red:    OEE < 55% OR Code Red > 1
+  // ── Status logic (limits set in Settings → Status rules) ──
+  // No OEE data: grey "No data"
+  // Red:    OEE below the red limit, OR more Code Reds than allowed
+  // Green:  OEE at/above the green limit AND zero Code Reds
+  // Amber:  everything in between
+  const oeeGreen=ns('oeeGreen',65), oeeAmber=ns('oeeAmber',55), crMax=ns('codeRedAmberMax',1);
   let status,statusText;
-  if(avgOEE!==null&&avgOEE>=65&&codeRed===0){
-    status='green'; statusText='Running Normal';
-  } else if((avgOEE!==null&&avgOEE>=55)||codeRed===1){
-    status='amber'; statusText='Attention Required';
-  } else {
+  if(avgOEE===null){
+    status='loading'; statusText='No OEE data';
+  } else if(avgOEE<oeeAmber||codeRed>crMax){
     status='red'; statusText='Action Required';
+  } else if(avgOEE>=oeeGreen&&codeRed===0){
+    status='green'; statusText='Running Normal';
+  } else {
+    status='amber'; statusText='Attention Required';
   }
 
   // Apply to DOM
@@ -1130,8 +1056,7 @@ function updatePlantStatusBar(){
     crEl.style.color=codeRed>1?'var(--red)':codeRed===1?'var(--amber-l)':'inherit';
   }
 
-  const cfgPlantLines=(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.lines)||[];
-  const plantLines=cfgPlantLines.length?cfgPlantLines:deriveLines(prod);
+  const plantLines=(window.ACTIVE_PLANT&&window.ACTIVE_PLANT.lines)||[];
   const lnEl=document.getElementById('psb-lines');
   if(lnEl) lnEl.textContent=activeLines.length?`${activeLines.length} / ${plantLines.length}`:'—';
 }
@@ -1220,6 +1145,56 @@ function upsertRow(rows, matchFields, newValues) {
   }
 }
 
+// Data Entry page → _dashData. Each entry is one day for one department
+// (and one line or site). Its fields overwrite the matching Excel row(s);
+// if Excel has no row for that day yet, a new row is added.
+async function mergeAppEntries() {
+  if (!window.NovusDB || !NovusDB.entries) return;
+  const from = new Date();
+  from.setDate(from.getDate() - 120);   // the charts show at most the last 30–90 days
+  const fromStr = from.getFullYear() + '-' + p2(from.getMonth() + 1) + '-' + p2(from.getDate());
+  const { data, error } = await NovusDB.entries.since(fromStr);
+  if (error) throw error;
+
+  const PART_COLUMN = { 'Production': 'Line', 'Warehouse': 'City', 'Inventory Control': 'City' };
+  (data || []).forEach(entry => {
+    const [y, m, d] = entry.entry_date.split('-').map(Number);
+    const serial = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
+    const col = PART_COLUMN[entry.sheet];
+    const rows = _dashData[entry.sheet] = _dashData[entry.sheet] || [];
+    const matches = rows.filter(r =>
+      Math.floor(Number(r.Date)) === serial &&
+      (!col || String(r[col] || '').trim().toLowerCase() === String(entry.part).toLowerCase()));
+    if (matches.length) {
+      matches.forEach(r => Object.assign(r, entry.data));
+    } else {
+      const row = { Date: String(serial), ...entry.data };
+      if (col) row[col] = entry.part;
+      rows.push(row);
+    }
+  });
+}
+
+// L2L numbers from Supabase (table l2l_data, written by the GitHub Action),
+// reshaped into the { Production: [...], Maintenance: [...] } form that
+// mergeL2LData() below expects. Dates become Excel serial numbers to match.
+async function loadL2L() {
+  const out = { Production: [], Maintenance: [] };
+  if (!window.NovusDB || !NovusDB.l2l) return out;
+  const from = new Date();
+  from.setDate(from.getDate() - 120);
+  const fromStr = from.getFullYear() + '-' + p2(from.getMonth() + 1) + '-' + p2(from.getDate());
+  const { data, error } = await NovusDB.l2l.since(fromStr);
+  if (error) throw error;
+  (data || []).forEach(r => {
+    const [y, m, d] = r.entry_date.split('-').map(Number);
+    const serial = String(Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000));
+    if (r.line) out.Production.push({ Date: serial, Line: r.line, OEE: r.oee, Downtime: r.downtime });
+    else out.Maintenance.push({ Date: serial, 'Code Red': r.code_red, 'Code Yellow': r.code_yellow });
+  });
+  return out;
+}
+
 function mergeL2LData(l2lJson) {
   const prodRows = _dashData['Production'] = _dashData['Production'] || [];
   (l2lJson['Production'] || []).forEach(r => {
@@ -1245,68 +1220,62 @@ async function fetchFromSharePoint(){
     // every load a distinct URL, so there's nothing cached to serve.
     if(!window.ACTIVE_PLANT) await resolveActivePlant();
     const plant = window.ACTIVE_PLANT;
-    let json = null;
-    const early = window.__earlyData; window.__earlyData = null;   // one-shot: first load only
-    if(early){ const e = await early; if(e && e.plantId === plant.id) json = e.json; }
-    if(!json){
-      const res = await fetch(
-        plant.dataUrl + '?v=' + Date.now(),
-        { cache: 'no-cache' }
-      );
-      if(!res.ok) throw new Error(plant.shortLabel + ': dashboard data not found (' + res.status + '). Run your Power Automate flow first.');
-      json = await res.json();
+    // Excel / Power Automate numbers (optional). Once every department enters
+    // its numbers on the Data Entry page, this file can be deleted from the
+    // site and the dashboard runs on Supabase alone.
+    let json = { synced_at: null };
+    if (plant.dataUrl) {
+      try {
+        const res = await fetch(plant.dataUrl + '?v=' + Date.now(), { cache: 'no-cache' });
+        if (res.ok) json = await res.json();
+      } catch (_) { /* no Excel file: fine */ }
     }
     _dashData = {};
     Object.keys(json).forEach(k => {
       if(k !== 'synced_at') _dashData[k] = json[k];
     });
-    if(Array.isArray(_dashData['Production'])){
-      const np = normalizeProductionRows(_dashData['Production'], plant.maxDays != null ? Number(plant.maxDays) : null);
-      _dashData['Production'] = np.rows;
-      window.__l2lRaw = !!np.converted;   // rows came straight from L2L: a line with no row that day simply didn't run
+
+    // Permanently strip Power Automate's own OEE/Downtime/Code Red/Code
+    // Yellow -- for EVERY date, no exceptions -- BEFORE merging in L2L's
+    // numbers below. This guarantees those 4 fields can only ever show real
+    // L2L data (or "—" if L2L hasn't synced that particular day) and never
+    // a Power Automate value, with no dependency on anyone remembering to
+    // backfill a missed day. (Older trend charts will show gaps for any
+    // date L2L was never asked to sync -- that's the tradeoff for never
+    // letting Power Automate's OEE/Downtime show, ever.)
+    (_dashData['Production'] || []).forEach(row => {
+      delete row.OEE; delete row.Downtime;
+    });
+    (_dashData['Maintenance'] || []).forEach(row => {
+      delete row['Code Red']; delete row['Code Yellow'];
+    });
+
+    // Numbers typed into the Data Entry page win over the Excel/Power
+    // Automate numbers for the same day (and line or site).
+    try {
+      await mergeAppEntries();
+    } catch (e) {
+      console.warn('App data entries not loaded (non-fatal):', e);
     }
 
-    applyPlantScope(plant);
-
-    // Plants whose config has an l2lDataUrl (Plant 1730 only) get L2L OEE/
-    // Downtime/Code Red/Code Yellow from a SEPARATE file that only the L2L
-    // sync script writes, and Power Automate's own copies of those 4
-    // fields are permanently stripped first so the separate file always
-    // wins, no matter what Power Automate last wrote. Plants with no
-    // l2lDataUrl (e.g. this plant, whose own workbook already pulls L2L's
-    // numbers in before Power Automate ever reads it) skip both steps --
-    // Power Automate's OEE/Downtime/Code Red/Code Yellow are already the
-    // real L2L values for that plant, so there's nothing to strip and
-    // nothing separate to merge.
-    if (plant.l2lDataUrl) {
-      (_dashData['Production'] || []).forEach(row => {
-        delete row.OEE; delete row.Downtime;
-      });
-      (_dashData['Maintenance'] || []).forEach(row => {
-        delete row['Code Red']; delete row['Code Yellow'];
-      });
-
-      try {
-        const l2lRes = await fetch(
-          plant.l2lDataUrl + '?v=' + Date.now(),
-          { cache: 'no-cache' }
-        );
-        if (l2lRes.ok) {
-          const l2lJson = await l2lRes.json();
-          mergeL2LData(l2lJson);
-        }
-      } catch (e) {
-        console.warn('l2l-data.json not loaded (non-fatal):', e);
-      }
+    // Layer in L2L's own numbers (OEE/Downtime/Code Red/Code Yellow) from
+    // a SEPARATE file that only the L2L sync script writes. This runs
+    // after Power Automate's data loads, so L2L's numbers always win for
+    // just those fields, no matter what Power Automate last wrote there.
+    try {
+      mergeL2LData(await loadL2L());
+    } catch (e) {
+      console.warn('L2L data not loaded (non-fatal):', e);
     }
+
+    // Admin-added custom metric cards / charts for this plant (see
+    // "Manage Custom Widgets" in the ··· menu). Loaded here so
+    // renderDashboard() below can draw them from fresh data right away.
+    await loadCustomWidgets();
+    await loadStartupActions();
 
     workbook = { _json: true };
-    window.__dashRendered = true;
     renderDashboard();
-    // Admin-added custom metric cards / charts for this plant (see "Manage Custom Widgets"
-    // in the menu). Loaded AFTER the first render so the dashboard never waits on a
-    // database round trip; they draw in as soon as they arrive.
-    loadCustomWidgets().then(() => { if(typeof renderCustomWidgets === 'function') renderCustomWidgets(); });
     updatePlantStatusBar();
     updateFreshnessBadge();
     applyRoleAccess();
@@ -1317,7 +1286,7 @@ async function fetchFromSharePoint(){
       ? new Date(json.synced_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
       : 'unknown';
     document.getElementById('sp-time').textContent = 'Loaded ' + new Date().toLocaleTimeString();
-    setSpBar('✓ Dashboard loaded · Data synced by Power Automate: ' + syncedAt, 'success', false);
+    setSpBar('✓ Dashboard loaded' + (json.synced_at ? ' · Excel data synced ' + syncedAt : ' · from Data Entry and L2L'), 'success', false);
     NovusCore.Toast.success('Dashboard updated ✓');
     hlLoad(); // refresh highlights too
   } catch(err) {
@@ -1329,29 +1298,18 @@ async function fetchFromSharePoint(){
   }
 }
 
-// The Excel reader (~900 KB) is fetched only when someone actually uploads a workbook.
-function ensureXLSX(){
-  if(window.XLSX) return Promise.resolve();
-  return new Promise((resolve,reject)=>{
-    const s=document.createElement('script');
-    s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-    s.onload=()=>resolve(); s.onerror=()=>reject(new Error('Could not load the Excel reader.'));
-    document.head.appendChild(s);
-  });
-}
 async function handleUpload(evt){
   const file=evt.target.files[0];if(!file)return;
   try{
     const buf=await NovusCore.WorkbookCache.save(file);
-    await ensureXLSX();
     applyBuffer(buf,file.name);
     setSpBar(`✓ Loaded from upload: ${file.name}`,'success',false);
     NovusCore.Toast.success('Workbook loaded ✓');
   }catch(err){NovusCore.Toast.error('Failed to read file.');}
 }
 
-function initDraggable(){if(window.__sortableInit||!window.Sortable)return;window.__sortableInit=true;new Sortable(document.getElementById('main-sortable'),{animation:200,handle:'.panel-header',ghostClass:'sortable-ghost'});}
-function initResizable(){document.querySelectorAll('#main-sortable .panel').forEach(panel=>{const r=panel.querySelector('.resizer');if(!r||r.dataset.rszInit)return;r.dataset.rszInit='1';r.addEventListener('mousedown',e=>{e.preventDefault();const sx=e.pageX,sy=e.pageY,sw=panel.offsetWidth,sh=panel.offsetHeight,colW=document.querySelector('.dash-grid').getBoundingClientRect().width/12;function mv(e){panel.style.width=`${sw+(e.pageX-sx)}px`;panel.style.height=`${sh+(e.pageY-sy)}px`;}function up(e){window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);const cols=Math.max(2,Math.min(12,Math.round((sw+(e.pageX-sx))/colW)));panel.style.gridColumn=`span ${cols}`;panel.style.width='';panel.style.height='';window.dispatchEvent(new Event('resize'));}window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);});});}
+function initDraggable(){if(ns('lockLayout',false))return;new Sortable(document.getElementById('main-sortable'),{animation:200,handle:'.panel-header',ghostClass:'sortable-ghost'});}
+function initResizable(){if(ns('lockLayout',false))return;document.querySelectorAll('#main-sortable .panel').forEach(panel=>{const r=panel.querySelector('.resizer');if(!r)return;r.addEventListener('mousedown',e=>{e.preventDefault();const sx=e.pageX,sy=e.pageY,sw=panel.offsetWidth,sh=panel.offsetHeight,colW=document.querySelector('.dash-grid').getBoundingClientRect().width/12;function mv(e){panel.style.width=`${sw+(e.pageX-sx)}px`;panel.style.height=`${sh+(e.pageY-sy)}px`;}function up(e){window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);const cols=Math.max(2,Math.min(12,Math.round((sw+(e.pageX-sx))/colW)));panel.style.gridColumn=`span ${cols}`;panel.style.width='';panel.style.height='';window.dispatchEvent(new Event('resize'));}window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);});});}
 
 window.__libsCallback=async()=>{
   // Resolve which plant is active before anything else touches data --
@@ -1361,13 +1319,14 @@ window.__libsCallback=async()=>{
   applyPlantBranding(plant);
 
   NovusCore.requireAuth();
-  if(!plantCanView(plant.id)){
-    const alt=((window.PLANTS_CONFIG&&PLANTS_CONFIG.plants)||[]).find(p=>plantCanView(p.id));
-    if(alt&&alt.id!==plant.id){try{localStorage.setItem('novus_active_plant',alt.id);}catch(_){}location.replace(location.pathname+'?plant='+encodeURIComponent(alt.id));return;}
-  }
   applyRoleAccess();
   markManualOverrides();
   updateClock();setInterval(updateClock,1000);
+
+  // Auto-refresh defaults from Settings → Dashboard
+  const sel=document.getElementById('interval-sel');
+  if(sel) sel.value=String(ns('autoRefreshMins',15));
+  if(ns('autoRefreshOn',false)&&!autoRefreshOn) toggleAutoRefresh();
 
   // Restore session cache (instant back-navigation) -- namespaced per
   // plant so switching plants never restores another plant's cache.
@@ -1379,7 +1338,6 @@ window.__libsCallback=async()=>{
       const raw=atob(cached);
       const bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-      await ensureXLSX();
       applyBuffer(bytes.buffer,'SharePoint (cached)');
       const t=sessionStorage.getItem(cacheKeyTime);
       setSpBar(`✓ Cached data — fetched ${t||'earlier'}. Click Refresh for latest.`,'success',false);
@@ -1393,9 +1351,8 @@ window.__libsCallback=async()=>{
 
   // Auto-load from Power Automate JSON — no auth needed
   await fetchFromSharePoint();
-  document.getElementById('plant-status-bar').dataset.status='loading';
 };
-_checkLibsReady();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{if(window.__libs.chartjs)window.__libsCallback();});
 
 // ── SharePoint data path ──
   // ══ LEVEL 1 DDS HIGHLIGHTS ═══════════════════════════════════════════════
@@ -1426,7 +1383,7 @@ function hlBuildGrid() {
     const ts  = d.updated_at
       ? new Date(d.updated_at).toLocaleDateString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })
       : '';
-    const by  = d.updated_by ? ` · ${d.updated_by}` : '';
+    const by  = d.updated_by ? ` · ${esc(d.updated_by)}` : '';
     const isRevealed = _hlRevealed.has(dept);
     return `
       <div class="hl-card${isRevealed ? ' revealed' : ''}"
@@ -1437,7 +1394,7 @@ function hlBuildGrid() {
         <div class="hl-dept-label">${dept}</div>
         <input class="hl-name"
                id="hl-name-${key}"
-               value="${(d.employee||'').replace(/"/g,'&quot;')}"
+               value="${esc(d.employee||'')}"
                placeholder="No highlight yet…"
                oninput="hlScheduleSave('${dept}')"
                onclick="event.stopPropagation()"
@@ -1463,7 +1420,7 @@ async function hlSave(dept) {
   const employee  = nameEl?.value?.trim() || '';
   const updatedBy = NovusCore.getUser()?.username || '';
   try {
-    const { error } = await NovusDB.ddsHighlights.upsert(hlDbKey(dept), employee, '', updatedBy);
+    const { error } = await NovusDB.ddsHighlights.upsert(dept, employee, '', updatedBy);
     if (error) throw error;
     _hlData[dept] = { ..._hlData[dept], employee, updated_by: updatedBy, updated_at: new Date().toISOString() };
     if (metaEl) {
@@ -1484,7 +1441,7 @@ async function hlLoad() {
     const { data, error } = await NovusDB.ddsHighlights.getAll();
     if (error) throw error;
     _hlData = {};
-    (data || []).forEach(row => { const d = hlFromDb(row.dept); if (d != null) _hlData[d] = { ...row, dept: d }; });
+    (data || []).forEach(row => { _hlData[row.dept] = row; });
     hlBuildGrid();
   } catch (e) {
     console.error('[hlLoad]', e);
@@ -1492,12 +1449,9 @@ async function hlLoad() {
   }
 }
 
-__afterDeferred(()=>NovusDB.ddsHighlights.subscribe(payload => {
-  let row = payload.new;
+NovusDB.ddsHighlights.subscribe(payload => {
+  const row = payload.new;
   if (!row) return;
-  const plainDept = hlFromDb(row.dept);
-  if (plainDept == null) return;
-  row = { ...row, dept: plainDept };
   _hlData[row.dept] = row;
   const key    = row.dept.replace(/[\s|]/g, '-');
   const nameEl = document.getElementById(`hl-name-${key}`);
@@ -1507,9 +1461,9 @@ __afterDeferred(()=>NovusDB.ddsHighlights.subscribe(payload => {
     const ts = new Date(row.updated_at).toLocaleDateString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     metaEl.textContent = `Updated ${ts} · ${row.updated_by || ''}`;
   }
-}));
+});
 
-__afterDeferred(hlLoad);
+hlLoad();
 
 // ── Admin-managed Custom Widgets ──────────────────────────────────────────
 // Lets anyone with the admin role add a metric card or mini-chart, built
@@ -1549,13 +1503,12 @@ function getAvailableFields(sheetName){
 }
 
 async function loadCustomWidgets(){
-  // Swap the list in only once the new one has arrived, so a refresh never blanks the
-  // widgets that are already on screen.
-  if(!window.NovusDB || !window.NovusDB.customWidgets || !window.ACTIVE_PLANT){ CUSTOM_WIDGETS = []; return; }
+  CUSTOM_WIDGETS = [];
+  if(!window.NovusDB || !window.NovusDB.customWidgets || !window.ACTIVE_PLANT) return;
   try{
     const { data, error } = await NovusDB.customWidgets.getAll(window.ACTIVE_PLANT.id);
-    CUSTOM_WIDGETS = (!error && data) ? data : [];
-  }catch(e){ console.warn('customWidgets load failed (non-fatal):', e); CUSTOM_WIDGETS = []; }
+    if(!error && data) CUSTOM_WIDGETS = data;
+  }catch(e){ console.warn('customWidgets load failed (non-fatal):', e); }
 }
 
 function ensureCustomZone(panelId){
@@ -1664,18 +1617,18 @@ function renderCustomWidgets(){
     const pillHtml = cwTargetPillHtml(w);
     if(w.widget_type==='metric'){
       const val = cwCompute(w);
-      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${w.label}</div><div class="custom-widget-value">${val==null?'—':val}</div><div class="custom-widget-sub">${w.sheet} · ${w.field}</div>${pillHtml}`;
+      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${esc(w.label)}</div><div class="custom-widget-value">${val==null?'—':val}</div><div class="custom-widget-sub">${w.sheet} · ${w.field}</div>${pillHtml}`;
       zone.appendChild(box);
     } else if(w.widget_type==='doughnut'){
       const canvasId = 'cw-chart-' + w.id;
-      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${w.label}</div><div class="chart-wrap" style="height:135px;"><canvas id="${canvasId}"></canvas></div>${pillHtml}`;
+      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${esc(w.label)}</div><div class="chart-wrap" style="height:135px;"><canvas id="${canvasId}"></canvas></div>${pillHtml}`;
       zone.appendChild(box);
       const val = cwCompute({...w, agg:'latest'});
       mkDoughnut(canvasId, val==null?0:val, w.label);
     } else {
       // line / area / bar / hbar -- all driven off the same date-ranged history
       const canvasId = 'cw-chart-' + w.id;
-      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${w.label}</div><div class="chart-wrap" style="height:135px;"><canvas id="${canvasId}"></canvas></div>${pillHtml}`;
+      box.innerHTML = `${removeBtn}<div class="custom-widget-label">${esc(w.label)}</div><div class="chart-wrap" style="height:135px;"><canvas id="${canvasId}"></canvas></div>${pillHtml}`;
       zone.appendChild(box);
       // Rows are already narrowed to the widget's range, so a high maxPts
       // here just means "don't truncate the (already short) list further".
@@ -1769,8 +1722,8 @@ function cwRenderList(){
     const widthLabel = w.full_width ? ' · Full Width' : '';
     return `<div class="cw-list-item">
       <div>
-        <div class="cw-list-item-label">${w.label}</div>
-        <div class="cw-list-item-meta">${panel?panel.label:w.panel_id} · ${w.sheet} · ${w.field} · ${typeLabel}${rangeLabel}${targetLabel}${widthLabel}</div>
+        <div class="cw-list-item-label">${esc(w.label)}</div>
+        <div class="cw-list-item-meta">${esc(panel?panel.label:w.panel_id)} · ${esc(w.sheet)} · ${esc(w.field)} · ${esc(typeLabel)}${esc(rangeLabel)}${esc(targetLabel)}${widthLabel}</div>
       </div>
       <button class="cw-list-remove" onclick="cwRemoveWidget('${w.id}')">Remove</button>
     </div>`;
@@ -1838,7 +1791,7 @@ async function cwRemoveWidget(id){
 // add/remove widgets, filtered to the plant this browser is viewing.
 // Guarded the same way as everything else above -- a no-op until
 // supabase-config.js defines NovusDB.customWidgets.subscribe.
-__afterDeferred(()=>{ if(window.NovusDB && NovusDB.customWidgets && NovusDB.customWidgets.subscribe){
+if(window.NovusDB && NovusDB.customWidgets && NovusDB.customWidgets.subscribe){
   NovusDB.customWidgets.subscribe(payload => {
     if(!window.ACTIVE_PLANT) return;
     if(payload.eventType === 'DELETE'){
@@ -1854,7 +1807,121 @@ __afterDeferred(()=>{ if(window.NovusDB && NovusDB.customWidgets && NovusDB.cust
     const overlay=document.getElementById('cw-overlay');
     if(overlay && overlay.classList.contains('cw-visible')) cwRenderList();
   });
-}});
+}
+</script>
+
+<!-- Startup actions popover (opened from a line's STARTUP pill) -->
+<div id="sa-pop" role="dialog" aria-label="Startup actions"></div>
+<script>
+// ══ STARTUP ACTIONS ═══════════════════════════════════════════════════════
+// Per-line action list attached to the STARTUP pill. Everyone can read it;
+// admins can add / complete / remove. A small amber ⚠ appears on the pill
+// when that line has open actions. Needs startup_actions.sql run once.
+let STARTUP_ACTIONS = [];
+let SA_LINE = null, SA_SHOW_DONE = false, SA_DB_OK = true;
+const saEsc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const saOpen = line => STARTUP_ACTIONS.filter(a=>a.line===line && !a.completed_at);
+
+async function loadStartupActions(){
+  STARTUP_ACTIONS = [];
+  if(!window.NovusDB || !NovusDB.startupActions || !window.ACTIVE_PLANT){ SA_DB_OK=false; return; }
+  try{
+    const { data, error } = await NovusDB.startupActions.getAll(window.ACTIVE_PLANT.id);
+    if(error){ SA_DB_OK=false; console.warn('startup_actions load failed (run startup_actions.sql?):', error.message); return; }
+    SA_DB_OK=true; STARTUP_ACTIONS = data || [];
+  }catch(e){ SA_DB_OK=false; console.warn('startup_actions load failed (non-fatal):', e); }
+}
+
+function updateStartupBadges(){
+  document.querySelectorAll('.sa-pill').forEach(pill=>{
+    const n = saOpen(pill.dataset.line).length;
+    const w = pill.querySelector('.sa-warn');
+    if(w) w.hidden = n===0;
+    pill.title = n ? n+' open startup action'+(n>1?'s':'') : 'Startup actions';
+  });
+}
+
+function saRender(){
+  const pop = document.getElementById('sa-pop'); if(!pop || !SA_LINE) return;
+  const admin = NovusCore.isAdmin();
+  const open = saOpen(SA_LINE);
+  const done = STARTUP_ACTIONS.filter(a=>a.line===SA_LINE && a.completed_at)
+    .sort((a,b)=>String(b.completed_at).localeCompare(String(a.completed_at))).slice(0,10);
+  const fmt = d => d ? new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : '';
+  const row = (a,isDone) => `<div class="sa-item ${isDone?'sa-done':''}">`
+    + (admin ? `<input type="checkbox" ${isDone?'checked':''} onchange="saToggle('${saEsc(a.id)}',this.checked)" aria-label="Mark complete">` : '')
+    + `<div class="sa-txt">${saEsc(a.text)}<span class="sa-meta">${a.owner?saEsc(a.owner)+' · ':''}${isDone?'done '+fmt(a.completed_at):'added '+fmt(a.created_at)}</span></div>`
+    + (admin ? `<button class="sa-rm" onclick="saRemove('${saEsc(a.id)}')" title="Remove" aria-label="Remove">×</button>` : '')
+    + `</div>`;
+  let body = '';
+  if(!SA_DB_OK) body = '<div class="sa-empty">Startup actions need the database set up (run startup_actions.sql in Supabase).</div>';
+  else {
+    body += open.length ? open.map(a=>row(a,false)).join('') : '<div class="sa-empty">No open actions.</div>';
+    if(done.length){
+      body += `<button class="sa-toggle" onclick="SA_SHOW_DONE=!SA_SHOW_DONE;saRender()">${SA_SHOW_DONE?'▾':'▸'} Completed (${done.length})</button>`;
+      if(SA_SHOW_DONE) body += done.map(a=>row(a,true)).join('');
+    }
+    if(admin) body += `<div class="sa-add"><input id="sa-new" placeholder="Add an action…" maxlength="200" onkeydown="if(event.key==='Enter')saAdd()"><input class="sa-owner" id="sa-owner" placeholder="Owner (optional)" maxlength="40" onkeydown="if(event.key==='Enter')saAdd()"><button onclick="saAdd()">Add</button></div>`;
+  }
+  pop.innerHTML = `<div class="sa-head"><span>${saEsc(SA_LINE)} · Startup actions</span><button class="sa-x" onclick="saClose()" aria-label="Close">×</button></div><div class="sa-body">${body}</div>`;
+}
+
+let SA_PILL = null;
+function saPlace(){
+  const pop = document.getElementById('sa-pop'); if(!pop || !SA_PILL || !document.contains(SA_PILL)) return saClose();
+  const r = SA_PILL.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  if(r.bottom < 0 || r.top > innerHeight) return saClose();
+  let left = r.right + 8; if(left + pw > innerWidth - 8) left = Math.max(8, r.left - pw - 8);
+  let top = Math.min(r.top, innerHeight - ph - 8); if(top < 8) top = 8;
+  pop.style.left = left+'px'; pop.style.top = top+'px';
+}
+function saOpenFor(pill){
+  const pop = document.getElementById('sa-pop');
+  if(pop.classList.contains('sa-open') && SA_LINE===pill.dataset.line){ saClose(); return; }
+  SA_LINE = pill.dataset.line; SA_PILL = pill; SA_SHOW_DONE = false;
+  saRender(); pop.classList.add('sa-open'); saPlace();
+}
+function saClose(){ const p=document.getElementById('sa-pop'); if(p) p.classList.remove('sa-open'); SA_LINE=null; SA_PILL=null; }
+
+async function saRefresh(){ await loadStartupActions(); updateStartupBadges(); if(SA_LINE) saRender(); }
+async function saAdd(){
+  const t = document.getElementById('sa-new'), o = document.getElementById('sa-owner');
+  const text = (t.value||'').trim(); if(!text || !window.ACTIVE_PLANT) return;
+  const { error } = await NovusDB.startupActions.add({
+    id: (crypto.randomUUID ? crypto.randomUUID() : 'sa_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)),
+    plant_id: window.ACTIVE_PLANT.id, line: SA_LINE, text, owner: (o.value||'').trim(),
+    created_by: (NovusCore.getUser()||{}).username || ''
+  });
+  if(error){ NovusCore.Toast.error('Could not save action'); return; }
+  await saRefresh(); const n=document.getElementById('sa-new'); if(n) n.focus();
+}
+async function saToggle(id, done){
+  const { error } = await NovusDB.startupActions.setDone(id, done, (NovusCore.getUser()||{}).username || '');
+  if(error) NovusCore.Toast.error('Could not update action');
+  await saRefresh();
+}
+async function saRemove(id){
+  const { error } = await NovusDB.startupActions.remove(id);
+  if(error) NovusCore.Toast.error('Could not remove action');
+  await saRefresh();
+}
+
+document.addEventListener('click', e=>{
+  const pill = e.target.closest && e.target.closest('.sa-pill');
+  if(pill){ saOpenFor(pill); return; }
+  const pop = document.getElementById('sa-pop');
+  if(pop && pop.classList.contains('sa-open') && !e.composedPath().includes(pop)) saClose(); // composedPath: the clicked button may already have been re-rendered away
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape') saClose();
+  if((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('sa-pill')){ e.preventDefault(); saOpenFor(e.target); }
+});
+window.addEventListener('scroll', e=>{ const p=document.getElementById('sa-pop'); if(p && e.target instanceof Node && p.contains(e.target)) return; if(SA_LINE) saPlace(); }, true);
+window.addEventListener('resize', ()=>{ if(SA_LINE) saPlace(); });
+
+if(window.NovusDB && NovusDB.startupActions && NovusDB.startupActions.subscribe){
+  NovusDB.startupActions.subscribe(()=>{ if(window.ACTIVE_PLANT) saRefresh(); });
+}
 </script>
 
 <!-- Manage Custom Widgets modal (admin-only; opened from ··· More menu) -->

@@ -1,28 +1,19 @@
 {
   "plants": [
     {
-      "id": "1700",
-      "name": "Novus Foods Plant 1700",
-      "shortLabel": "Plant 1700",
-      "tabLabel": "1700 Dashboard",
-      "tabGroup": "site1",
-      "location": "",
-      "dataUrl": "dashboard-data.json",
-      "areas": ["1700"],
-      "lines": []
-    },
-    {
-      "id": "1600",
-      "name": "Novus Foods 1600",
-      "shortLabel": "Plant 1600",
-      "tabLabel": "1600 Dashboard",
-      "tabGroup": "site1",
-      "location": "",
-      "dataUrl": "dashboard-data.json",
-      "areas": ["1600 North", "1600 South"],
-      "sheets": ["Production"],
-      "dbPrefix": "1600:",
-      "lines": []
+      "id": "1730",
+      "name": "Novus Foods Plant 1730",
+      "shortLabel": "Plant 1730",
+      "location": "Buena Park, CA",
+      "dataUrl": "https://albertstevenmendoza-byte.github.io/Novus-Foods-1730/dashboard-data.json",
+      "lines": [
+        "2A",
+        "PL1",
+        "MP4",
+        "PXM6",
+        "PL2",
+        "2E"
+      ]
     }
   ]
 }
